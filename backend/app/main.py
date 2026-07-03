@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.api import health
 from app.core.config import Settings
+from app.db.session import create_session_factory
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -15,6 +16,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine = create_async_engine(config.database_url, pool_pre_ping=True)
+        app.state.session_factory = create_session_factory(app.state.engine)
         app.state.redis = Redis.from_url(config.redis_url)
         try:
             yield

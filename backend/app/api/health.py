@@ -9,6 +9,8 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.db.session import get_engine
+
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["health"])
 
@@ -19,10 +21,6 @@ class Health(BaseModel):
     status: Literal["ok", "degraded"]
     db: bool
     redis: bool
-
-
-def get_engine(request: Request) -> AsyncEngine:
-    return cast(AsyncEngine, request.app.state.engine)
 
 
 def get_redis(request: Request) -> Redis:

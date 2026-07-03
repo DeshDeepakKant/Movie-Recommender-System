@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down test lint format
+.PHONY: help install up down migrate test lint format
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-10s %s\n", $$1, $$2}'
@@ -12,6 +12,9 @@ up: ## Start the local stack and wait until it is healthy
 
 down: ## Stop the local stack (keeps the database volume)
 	docker compose down
+
+migrate: ## Apply database migrations
+	docker compose run --rm --build api alembic upgrade head
 
 test: ## Run backend tests
 	cd backend && uv run pytest -q

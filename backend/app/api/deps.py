@@ -1,5 +1,6 @@
 """Dependencies shared by the routers."""
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, cast
 
 from fastapi import Depends, HTTPException, Request, status
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.security import InvalidTokenError, read_token
-from app.db.models import User
+from app.db.models import Role, User
 from app.db.session import get_session
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -43,3 +44,14 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_role(*roles: Role) -> Callable[[User], Awaitable[User]]:
+    """Allow the given roles. Admins pass every check."""
+
+    async def guard(user: CurrentUser) -> User:
+        if user.role != Role.ADMIN and user.role not in roles:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed for your role")
+        return user
+
+    return guard

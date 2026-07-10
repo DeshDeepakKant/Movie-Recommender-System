@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi>=0.168.3",
+    "google-genai>=3.12.0",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
     "pydantic[email]>=2.14.4",
@@ -52,4 +53,5 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
-addopts = "--strict-markers --import-mode=importlib"
+addopts = "--strict-markers --import-mode=importlib -m 'not live'"
+markers = ["live: calls a real external API; run with `make test-live`"]

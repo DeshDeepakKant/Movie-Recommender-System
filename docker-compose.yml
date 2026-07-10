@@ -41,6 +41,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://interviewer:interviewer@db:5432/interviewer
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-local-development-only-secret-not-for-production}
+      # Runs offline with canned output until .env says otherwise
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

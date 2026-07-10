@@ -1,41 +1,118 @@
 """Integration tests need Postgres and Redis: run `make up` first."""
 
+import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import make_url, pool, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import make_url, pool, text, update
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 from app.core.config import Settings
+from app.db.base import Base
+from app.db.models import User
+from app.db.session import create_session_factory
+from app.main import create_app
+
+# Defaults match docker-compose.yml and the CI service containers
+SERVER_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+asyncpg://interviewer:interviewer@127.0.0.1:5433/interviewer"
+)
+REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://127.0.0.1:6380/1")
+PASSWORD = "correct horse battery"
 
 
-@pytest.fixture(scope="session")
-def settings() -> Settings:
-    """Defaults match docker-compose.yml; CI overrides them through TEST_* variables."""
-    return Settings(
-        database_url=os.environ.get(
-            "TEST_DATABASE_URL",
-            "postgresql+asyncpg://interviewer:interviewer@127.0.0.1:5433/interviewer",
-        ),
-        redis_url=os.environ.get("TEST_REDIS_URL", "redis://127.0.0.1:6380/0"),
-    )
-
-
-@pytest.fixture
-async def empty_database_url(settings: Settings) -> AsyncIterator[str]:
+@asynccontextmanager
+async def temporary_database() -> AsyncIterator[str]:
     """A brand new database, dropped afterwards, so tests never touch the dev data."""
     name = f"test_{uuid4().hex}"
-    admin = create_async_engine(
-        settings.database_url, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool
-    )
+    admin = create_async_engine(SERVER_URL, isolation_level="AUTOCOMMIT", poolclass=pool.NullPool)
     async with admin.connect() as conn:
         await conn.execute(text(f"CREATE DATABASE {name}"))
     try:
-        url = make_url(settings.database_url).set(database=name)
-        yield url.render_as_string(hide_password=False)
+        yield make_url(SERVER_URL).set(database=name).render_as_string(hide_password=False)
     finally:
         async with admin.connect() as conn:
             await conn.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
         await admin.dispose()
+
+
+def alembic_config_for(url: str) -> Config:
+    config = Config(Path(__file__).resolve().parents[2] / "alembic.ini")
+    config.attributes["database_url"] = url
+    return config
+
+
+@pytest.fixture
+async def empty_database_url() -> AsyncIterator[str]:
+    async with temporary_database() as url:
+        yield url
+
+
+@pytest.fixture(scope="session")
+def migrated_database_url() -> Iterator[str]:
+    """One migrated database for the whole run; `settings` empties it between tests."""
+    with asyncio.Runner() as runner:
+        database = temporary_database()
+        url = runner.run(database.__aenter__())
+        try:
+            command.upgrade(alembic_config_for(url), "head")
+            yield url
+        finally:
+            runner.run(database.__aexit__(None, None, None))
+
+
+@pytest.fixture
+async def engine(migrated_database_url: str) -> AsyncIterator[AsyncEngine]:
+    engine = create_async_engine(migrated_database_url, poolclass=pool.NullPool)
+    yield engine
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    async with engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE {tables} CASCADE"))
+    await engine.dispose()
+
+
+@pytest.fixture
+async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    async with create_session_factory(engine)() as session:
+        yield session
+
+
+@pytest.fixture
+def settings(
+    make_settings: Callable[..., Settings], migrated_database_url: str, engine: AsyncEngine
+) -> Settings:
+    return make_settings(database_url=migrated_database_url, redis_url=REDIS_URL)
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+@pytest.fixture
+def sign_in(client: TestClient, migrated_database_url: str) -> Callable[..., dict[str, str]]:
+    """Create a user with the given role and return their auth headers."""
+
+    async def set_role(email: str, role: str) -> None:
+        engine = create_async_engine(migrated_database_url, poolclass=pool.NullPool)
+        async with engine.begin() as conn:
+            await conn.execute(update(User).where(User.email == email).values(role=role))
+        await engine.dispose()
+
+    def factory(email: str = "asha@example.com", role: str = "candidate") -> dict[str, str]:
+        credentials = {"email": email, "password": PASSWORD}
+        assert client.post("/api/v1/auth/register", json=credentials).status_code == 201
+        if role != "candidate":
+            asyncio.run(set_role(email, role))
+        tokens = client.post("/api/v1/auth/login", json=credentials).json()
+        return {"Authorization": f"Bearer {tokens['access_token']}"}
+
+    return factory

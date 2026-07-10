@@ -1,0 +1,31 @@
+{
+    "projects": [
+        {
+            "name": "DocChat",
+            "description": "A RAG chatbot over PDF manuals.",
+            "stack": [
+                "Python",
+                "FastAPI"
+            ],
+            "repo_urls": [
+                "https://github.com/asha/docchat"
+            ],
+            "claims": [
+                {
+                    "text": "90% answer accuracy on 200 questions",
+                    "kind": "metric"
+                }
+            ]
+        }
+    ],
+    "skills": [
+        "Python"
+    ],
+    "links": [
+        {
+            "url": "https://github.com/asha/docchat",
+            "kind": "github"
+        }
+    ],
+    "injection_detected": false
+}

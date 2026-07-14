@@ -17,6 +17,8 @@ def make_settings() -> SettingsFactory:
             "database_url": "postgresql+asyncpg://nobody:nothing@127.0.0.1:1/none",
             "redis_url": "redis://127.0.0.1:1/0",
             "jwt_secret": "test-secret-that-is-long-enough-for-hs256",
+            "data_encryption_key": "test-key-that-is-also-quite-long-enough",
+            "llm_provider": "fake",
         }
         return Settings(_env_file=None, **(values | overrides))
 

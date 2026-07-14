@@ -23,6 +23,7 @@ def live_settings() -> Settings:
     os.environ.setdefault("DATABASE_URL", "unused")
     os.environ.setdefault("REDIS_URL", "unused")
     os.environ.setdefault("JWT_SECRET", "unused-in-live-tests-but-must-be-long")
+    os.environ.setdefault("DATA_ENCRYPTION_KEY", "unused-in-live-tests-but-must-be-long")
     settings = Settings(llm_provider="gemini")
     if not settings.gemini_api_key.get_secret_value():
         pytest.skip("GEMINI_API_KEY is not set")

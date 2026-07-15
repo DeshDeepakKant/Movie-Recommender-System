@@ -1,0 +1,18 @@
+"""What the API may ask the worker to do."""
+
+from typing import Protocol
+from uuid import UUID, uuid4
+
+from arq.connections import ArqRedis
+
+
+class JobQueue(Protocol):
+    async def parse_resume(self, resume_id: UUID) -> None: ...
+
+
+class ArqJobQueue:
+    def __init__(self, redis: ArqRedis) -> None:
+        self._redis = redis
+
+    async def parse_resume(self, resume_id: UUID) -> None:
+        await self._redis.enqueue_job("parse_resume", str(resume_id), _job_id=uuid4().hex)

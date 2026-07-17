@@ -6,7 +6,7 @@ from httpx2 import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Resume
+from app.db.models import LLMCall, Resume
 from tests.support.pdf import make_pdf
 
 RESUMES = "/api/v1/resumes"
@@ -61,6 +61,42 @@ def test_bad_uploads_are_refused(client: TestClient, sign_in: Callable[..., Head
     assert upload(client, headers, b"%PDF-" + b"0" * (5 * 1024 * 1024)).status_code == 413
     assert upload(client, headers, make_pdf()).status_code == 422
     assert upload(client, {}, make_pdf("text")).status_code == 401
+
+
+async def test_parsing_creates_projects_claims_and_repo_suggestions(
+    client: TestClient,
+    sign_in: Callable[..., Headers],
+    run_jobs: Callable[..., None],
+    session: AsyncSession,
+) -> None:
+    headers = sign_in()
+    resume_id = upload(client, headers, make_pdf("Asha Rao built DocChat")).json()["id"]
+    await _in_thread(run_jobs, replies={"resume_parse": [PARSED]})
+
+    resume = client.get(f"{RESUMES}/{resume_id}", headers=headers).json()
+    assert (resume["status"], resume["skills"]) == ("parsed", ["Python", "SQL"])
+
+    docchat, limiter, thesis = client.get("/api/v1/projects", headers=headers).json()
+    assert docchat["repo"]["url"] == "https://github.com/asha/docchat"
+    assert docchat["repo"]["status"] == "pending"
+    assert docchat["confirmed"] is False
+    assert docchat["claims"][0]["status"] == "unverified"
+    # No URL next to this project, but a linked repo has nearly the same name
+    assert limiter["repo"]["url"] == "https://github.com/asha/rate-limiter"
+    assert thesis["repo"] is None
+
+    call = (await session.scalars(select(LLMCall))).one()
+    assert (call.prompt_id, call.ok) == ("resume_parse", True)
+
+
+async def test_uploading_again_does_not_duplicate_projects(
+    client: TestClient, sign_in: Callable[..., Headers], run_jobs: Callable[..., None]
+) -> None:
+    headers = sign_in()
+    for _ in range(2):
+        upload(client, headers, make_pdf("Asha Rao built DocChat"))
+        await _in_thread(run_jobs, replies={"resume_parse": [PARSED]})
+    assert len(client.get("/api/v1/projects", headers=headers).json()) == 3
 
 
 async def test_unusable_model_output_marks_the_resume_failed(

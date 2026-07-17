@@ -1,4 +1,5 @@
 from app.core.config import EMBED_DIM, Settings
+from app.llm.demo import DEMO_REPLIES
 from app.llm.fake import FakeEmbeddingProvider, FakeLLMProvider
 from app.llm.gemini import GeminiEmbeddingProvider, GeminiProvider, create_client
 from app.llm.provider import CallRecorder, EmbeddingProvider, LLMConfigError, LLMProvider
@@ -12,7 +13,7 @@ def _require(settings: Settings, *names: str) -> None:
 
 def build_llm(settings: Settings, recorder: CallRecorder) -> LLMProvider:
     if settings.llm_provider == "fake":
-        return FakeLLMProvider({}, recorder)
+        return FakeLLMProvider(DEMO_REPLIES, recorder)
     _require(settings, "gemini_api_key", "llm_model_fast", "llm_model_strong")
     return GeminiProvider(
         create_client(settings.gemini_api_key.get_secret_value()),

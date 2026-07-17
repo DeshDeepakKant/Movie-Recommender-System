@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_ttl: timedelta = timedelta(minutes=15)
     refresh_token_ttl: timedelta = timedelta(days=7)
+    # Encrypts resume text. Changing it makes stored resumes unreadable.
+    data_encryption_key: SecretStr = Field(min_length=32)
+    resume_retention: timedelta = timedelta(days=90)
 
     # "fake" runs the whole app offline with canned, deterministic output
     llm_provider: Literal["gemini", "fake"] = "gemini"

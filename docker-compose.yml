@@ -36,11 +36,12 @@ services:
     env_file:
       - path: .env
         required: false
-    environment:
+    environment: &backend-environment
       # Inside the compose network, so these override the host URLs in .env
       DATABASE_URL: postgresql+asyncpg://interviewer:interviewer@db:5432/interviewer
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-local-development-only-secret-not-for-production}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-local-development-only-key-not-for-production}
       # Runs offline with canned output until .env says otherwise
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
     ports:
@@ -58,6 +59,31 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+
+  worker:
+    build: ./backend
+    command: arq app.workers.settings.WorkerSettings --watch app
+    env_file:
+      - path: .env
+        required: false
+    environment: *backend-environment
+    volumes:
+      - ./backend/app:/srv/app:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # This container reads hostile repositories. It never runs their code, and these limits
+    # contain the damage if a parser or git itself has a bug.
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 256
 
 volumes:
   db-data:

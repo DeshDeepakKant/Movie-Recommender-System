@@ -20,12 +20,13 @@ NAMING_CONVENTION = {
 def uuid7() -> UUID:
     """Time-ordered UUID (RFC 9562), so primary keys stay index-friendly.
 
-    The standard library only has this from Python 3.14.
+    The 12 bits after the version hold the fraction of the millisecond, so that rows created
+    one after another also sort in that order. The standard library has this from Python 3.14.
     """
-    value = int.from_bytes((time.time_ns() // 1_000_000).to_bytes(6, "big") + os.urandom(10), "big")
-    value = value & ~(0xF << 76) | (0x7 << 76)  # version
-    value = value & ~(0x3 << 62) | (0x2 << 62)  # variant
-    return UUID(int=value)
+    milliseconds, rest = divmod(time.time_ns(), 1_000_000)
+    fraction = (rest << 12) // 1_000_000
+    random = int.from_bytes(os.urandom(8), "big") >> 2
+    return UUID(int=milliseconds << 80 | 0x7 << 76 | fraction << 64 | 0b10 << 62 | random)
 
 
 class Base(DeclarativeBase):

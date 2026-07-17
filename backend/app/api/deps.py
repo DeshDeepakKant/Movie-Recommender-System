@@ -11,6 +11,8 @@ from app.core.config import Settings
 from app.core.security import InvalidTokenError, read_token
 from app.db.models import Role, User
 from app.db.session import get_session
+from app.runtime import Runtime
+from app.services.jobs import JobQueue
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -19,7 +21,17 @@ def get_settings(request: Request) -> Settings:
     return cast(Settings, request.app.state.settings)
 
 
+def get_runtime(request: Request) -> Runtime:
+    return cast(Runtime, request.app.state.runtime)
+
+
+def get_queue(request: Request) -> JobQueue:
+    return cast(JobQueue, request.app.state.queue)
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+RuntimeDep = Annotated[Runtime, Depends(get_runtime)]
+QueueDep = Annotated[JobQueue, Depends(get_queue)]
 _bearer = HTTPBearer(auto_error=False)
 
 

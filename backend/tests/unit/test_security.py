@@ -1,6 +1,7 @@
+import time
 from collections.abc import Callable
 from datetime import timedelta
-from uuid import uuid4
+from uuid import RFC_4122, uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -40,8 +41,11 @@ def test_short_jwt_secret_is_refused(make_settings: MakeSettings) -> None:
         make_settings(jwt_secret="short")
 
 
-def test_uuid7_is_valid_and_time_ordered() -> None:
-    first = uuid7()
-    assert first.version == 7
-    assert first.variant == "specified in RFC 4122"
-    assert (first.int >> 80) <= (uuid7().int >> 80)
+def test_uuid7_is_valid_and_sorts_by_creation() -> None:
+    ids = []
+    for _ in range(200):
+        ids.append(uuid7())
+        time.sleep(1e-6)  # one step of the sub-millisecond counter is 0.24 microseconds
+    assert {(id_.version, id_.variant) for id_ in ids} == {(7, RFC_4122)}
+    assert ids == sorted(ids)
+    assert len(set(ids)) == 200

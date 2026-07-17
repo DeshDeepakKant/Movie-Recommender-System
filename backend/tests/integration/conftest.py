@@ -4,13 +4,18 @@ import asyncio
 import os
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from arq import Worker
+from arq.connections import RedisSettings
 from fastapi.testclient import TestClient
+from redis.asyncio import Redis
 from sqlalchemy import make_url, pool, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -18,7 +23,12 @@ from app.core.config import Settings
 from app.db.base import Base
 from app.db.models import User
 from app.db.session import create_session_factory
+from app.llm.fake import FakeLLMProvider
+from app.llm.recorder import DbCallRecorder
 from app.main import create_app
+from app.runtime import Runtime, build_runtime
+from app.workers import tasks
+from app.workers.tasks import Analyzer
 
 # Defaults match docker-compose.yml and the CI service containers
 SERVER_URL = os.environ.get(
@@ -92,7 +102,21 @@ def settings(
 
 
 @pytest.fixture
-def client(settings: Settings) -> Iterator[TestClient]:
+def empty_redis() -> Iterator[None]:
+    """Jobs from one test must not reach the next."""
+
+    async def flush() -> None:
+        redis = Redis.from_url(REDIS_URL)
+        await redis.flushdb()  # REDIS_URL points at a database used only by these tests
+        await redis.aclose()
+
+    asyncio.run(flush())
+    yield
+    asyncio.run(flush())
+
+
+@pytest.fixture
+def client(settings: Settings, empty_redis: None) -> Iterator[TestClient]:
     with TestClient(create_app(settings)) as client:
         yield client
 
@@ -116,3 +140,36 @@ def sign_in(client: TestClient, migrated_database_url: str) -> Callable[..., dic
         return {"Authorization": f"Bearer {tokens['access_token']}"}
 
     return factory
+
+
+@pytest.fixture
+async def runtime(settings: Settings, engine: AsyncEngine) -> Runtime:
+    return build_runtime(settings, create_session_factory(engine))
+
+
+@pytest.fixture
+def run_jobs(settings: Settings, empty_redis: None) -> Callable[..., None]:
+    """Process everything in the queue, like the worker container would, then stop."""
+
+    async def process(analyze: Analyzer | None, replies: dict[str, Any] | None) -> None:
+        engine = create_async_engine(settings.database_url, poolclass=pool.NullPool)
+        runtime = build_runtime(settings, create_session_factory(engine))
+        if replies is not None:
+            recorder = DbCallRecorder(runtime.session_factory)
+            runtime = replace(runtime, llm=FakeLLMProvider(replies, recorder))
+        worker = Worker(
+            functions=[tasks.parse_resume, tasks.analyze_repo],
+            redis_settings=RedisSettings.from_dsn(settings.redis_url),
+            ctx={"runtime": runtime, "analyze": analyze},
+            burst=True,
+            poll_delay=0,
+            handle_signals=False,
+        )
+        await worker.main()
+        await worker.close()
+        await engine.dispose()
+
+    def run(analyze: Analyzer | None = None, replies: dict[str, Any] | None = None) -> None:
+        asyncio.run(process(analyze, replies))
+
+    return run

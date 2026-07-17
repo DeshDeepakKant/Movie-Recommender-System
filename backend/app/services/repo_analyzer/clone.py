@@ -23,6 +23,10 @@ class InvalidRepoUrlError(ValueError):
     """The message is safe to show to the user."""
 
 
+class CloneError(Exception):
+    """The repo can't be analysed. The message is safe to show to the user."""
+
+
 @dataclass(frozen=True)
 class GitHubRepo:
     owner: str

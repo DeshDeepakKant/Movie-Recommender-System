@@ -28,6 +28,7 @@ from app.llm.recorder import DbCallRecorder
 from app.main import create_app
 from app.runtime import Runtime, build_runtime
 from app.workers import tasks
+from app.workers.tasks import Analyzer
 
 # Defaults match docker-compose.yml and the CI service containers
 SERVER_URL = os.environ.get(
@@ -150,16 +151,16 @@ async def runtime(settings: Settings, engine: AsyncEngine) -> Runtime:
 def run_jobs(settings: Settings, empty_redis: None) -> Callable[..., None]:
     """Process everything in the queue, like the worker container would, then stop."""
 
-    async def process(replies: dict[str, Any] | None) -> None:
+    async def process(analyze: Analyzer | None, replies: dict[str, Any] | None) -> None:
         engine = create_async_engine(settings.database_url, poolclass=pool.NullPool)
         runtime = build_runtime(settings, create_session_factory(engine))
         if replies is not None:
             recorder = DbCallRecorder(runtime.session_factory)
             runtime = replace(runtime, llm=FakeLLMProvider(replies, recorder))
         worker = Worker(
-            functions=[tasks.parse_resume],
+            functions=[tasks.parse_resume, tasks.analyze_repo],
             redis_settings=RedisSettings.from_dsn(settings.redis_url),
-            ctx={"runtime": runtime},
+            ctx={"runtime": runtime, "analyze": analyze},
             burst=True,
             poll_delay=0,
             handle_signals=False,
@@ -168,7 +169,7 @@ def run_jobs(settings: Settings, empty_redis: None) -> Callable[..., None]:
         await worker.close()
         await engine.dispose()
 
-    def run(replies: dict[str, Any] | None = None) -> None:
-        asyncio.run(process(replies))
+    def run(analyze: Analyzer | None = None, replies: dict[str, Any] | None = None) -> None:
+        asyncio.run(process(analyze, replies))
 
     return run

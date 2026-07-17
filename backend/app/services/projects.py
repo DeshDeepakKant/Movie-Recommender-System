@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +47,25 @@ class ProjectService:
         await self._session.commit()
         await self._session.refresh(project.repo)
         return project.repo
+
+    async def start_analysis(self, repo: Repo) -> None:
+        """Queue an analysis, unless one is already under way."""
+        # Lock the row, so a double click cannot start two analyses
+        await self._session.refresh(repo, with_for_update=True)
+        if await self._is_busy(repo):
+            await self._session.commit()
+            return
+        job = RepoJob(repo_id=repo.id, arq_job_id=uuid4().hex)
+        self._session.add(job)
+        repo.status, repo.stage, repo.error = "queued", None, None
+        await self._session.commit()
+        try:
+            await self._queue.analyze_repo(repo.id, job.arq_job_id)
+        except Exception:
+            repo.status, repo.error = "failed", "The analysis could not be queued. Try again."
+            job.status = "failed"
+            await self._session.commit()
+            raise
 
     async def _is_busy(self, repo: Repo) -> bool:
         if repo.status not in ("queued", "running"):

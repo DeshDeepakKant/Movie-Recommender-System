@@ -9,6 +9,8 @@ from arq.connections import ArqRedis
 class JobQueue(Protocol):
     async def parse_resume(self, resume_id: UUID) -> None: ...
 
+    async def analyze_repo(self, repo_id: UUID, job_id: str) -> None: ...
+
 
 class ArqJobQueue:
     def __init__(self, redis: ArqRedis) -> None:
@@ -16,3 +18,6 @@ class ArqJobQueue:
 
     async def parse_resume(self, resume_id: UUID) -> None:
         await self._redis.enqueue_job("parse_resume", str(resume_id), _job_id=uuid4().hex)
+
+    async def analyze_repo(self, repo_id: UUID, job_id: str) -> None:
+        await self._redis.enqueue_job("analyze_repo", str(repo_id), _job_id=job_id)

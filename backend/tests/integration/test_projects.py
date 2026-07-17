@@ -1,7 +1,12 @@
 from collections.abc import Callable
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+
+from app.db.models import Repo
+from app.runtime import Runtime
+from app.services.repo_analyzer.clone import CloneError
 
 PROJECTS = "/api/v1/projects"
 Headers = dict[str, str]
@@ -13,6 +18,18 @@ def create(client: TestClient, headers: Headers, **body: object) -> dict[str, ob
     assert response.status_code == 201, response.text
     project: dict[str, object] = response.json()
     return project
+
+
+async def succeed(runtime: Runtime, repo_id: UUID) -> None:
+    return None
+
+
+async def fail(runtime: Runtime, repo_id: UUID) -> None:
+    raise CloneError("This repository is private or does not exist.")
+
+
+async def crash(runtime: Runtime, repo_id: UUID) -> None:
+    raise RuntimeError("password=hunter2")
 
 
 def test_create_with_a_github_url_links_the_repo(
@@ -80,6 +97,65 @@ def test_projects_and_repos_are_private_but_reviewers_can_read_repos(
     assert client.get(repo_url, headers=other).status_code == 404
     assert client.post(f"{repo_url}/analyze", headers=other).status_code == 404
     assert client.get(repo_url, headers=reviewer).status_code == 200
+    assert client.post(f"{repo_url}/analyze", headers=reviewer).status_code == 404
+
+
+def test_analysis_moves_from_queued_to_done(
+    client: TestClient, sign_in: Callable[..., Headers], run_jobs: Callable[..., None]
+) -> None:
+    headers = sign_in()
+    repo_url = f"/api/v1/repos/{create(client, headers, repo_url=URL)['repo']['id']}"
+    seen = []
+
+    async def watch(runtime: Runtime, repo_id: UUID) -> None:
+        async with runtime.session_factory() as session:
+            seen.append((await session.get_one(Repo, repo_id)).status)
+
+    response = client.post(f"{repo_url}/analyze", headers=headers)
+    assert (response.status_code, response.json()["status"]) == (202, "queued")
+    run_jobs(watch)
+    assert seen == ["running"]
+    assert client.get(repo_url, headers=headers).json()["status"] == "done"
+
+
+def test_a_double_click_queues_one_analysis(
+    client: TestClient, sign_in: Callable[..., Headers], run_jobs: Callable[..., None]
+) -> None:
+    headers = sign_in()
+    repo_url = f"/api/v1/repos/{create(client, headers, repo_url=URL)['repo']['id']}"
+    runs = []
+
+    async def count(runtime: Runtime, repo_id: UUID) -> None:
+        runs.append(repo_id)
+
+    for _ in range(2):
+        assert client.post(f"{repo_url}/analyze", headers=headers).status_code == 202
+    run_jobs(count)
+    assert len(runs) == 1
+
+
+@pytest.mark.parametrize(
+    ("analyze", "message"), [(fail, "private or does not exist"), (crash, "Something went wrong")]
+)
+def test_failures_are_explained_without_leaking_details_and_can_be_retried(
+    client: TestClient,
+    sign_in: Callable[..., Headers],
+    run_jobs: Callable[..., None],
+    analyze: Callable[..., object],
+    message: str,
+) -> None:
+    headers = sign_in()
+    repo_url = f"/api/v1/repos/{create(client, headers, repo_url=URL)['repo']['id']}"
+    client.post(f"{repo_url}/analyze", headers=headers)
+    run_jobs(analyze)
+    repo = client.get(repo_url, headers=headers).json()
+    assert repo["status"] == "failed"
+    assert message in repo["error"]
+    assert "hunter2" not in repo["error"]
+
+    client.post(f"{repo_url}/analyze", headers=headers)
+    run_jobs(succeed)
+    assert client.get(repo_url, headers=headers).json()["status"] == "done"
 
 
 def test_config_is_public(client: TestClient) -> None:

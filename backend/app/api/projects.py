@@ -101,3 +101,17 @@ async def _get_repo(repo_id: UUID, user: CurrentUser, session: SessionDep, *, re
 @router.get("/repos/{repo_id}", response_model=RepoOut, tags=["repos"])
 async def get_repo(repo_id: UUID, user: CurrentUser, session: SessionDep) -> Repo:
     return await _get_repo(repo_id, user, session, read=True)
+
+
+@router.post(
+    "/repos/{repo_id}/analyze",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=RepoOut,
+    tags=["repos"],
+)
+async def analyze_repo(
+    repo_id: UUID, user: CurrentUser, session: SessionDep, service: ServiceDep
+) -> Repo:
+    repo = await _get_repo(repo_id, user, session, read=False)
+    await service.start_analysis(repo)
+    return repo

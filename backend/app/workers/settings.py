@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import Settings
 from app.db.session import create_session_factory
 from app.runtime import build_runtime
+from app.services.repo_analyzer.pipeline import analyze
 from app.workers import tasks
 
 
@@ -16,6 +17,7 @@ async def startup(ctx: tasks.Context) -> None:
     settings = Settings()
     ctx["engine"] = create_async_engine(settings.database_url, pool_pre_ping=True)
     ctx["runtime"] = build_runtime(settings, create_session_factory(ctx["engine"]))
+    ctx["analyze"] = analyze
     await ctx["runtime"].embeddings.verify_dimension()
 
 
@@ -26,6 +28,7 @@ async def shutdown(ctx: tasks.Context) -> None:
 class WorkerSettings:
     functions: ClassVar[list[Any]] = [
         tasks.parse_resume,
+        tasks.analyze_repo,
     ]
     cron_jobs: ClassVar[list[Any]] = [
         cron(tasks.delete_expired_resumes, hour=3, minute=0),

@@ -15,6 +15,12 @@ WORKDIR /srv
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 
+# The parsers are separate downloads. Fetching them here lets the worker parse offline.
+ENV TREE_SITTER_LANGUAGE_PACK_CACHE_DIR=/srv/grammars
+RUN python -c "from tree_sitter_language_pack import PackConfig, pack_with_config; \
+    pack_with_config(PackConfig()).prefetch(['python', 'javascript', 'typescript', 'tsx'])" \
+    && rm -rf /srv/grammars/*/*/bundles && chmod -R a+rX /srv/grammars
+
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app

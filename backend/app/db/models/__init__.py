@@ -2,11 +2,14 @@
 
 from app.db.models.llm_call import LLMCall
 from app.db.models.project import Claim, Project, Resume
-from app.db.models.repo import Repo, RepoJob
+from app.db.models.repo import CodeChunk, CodeEdge, CodeNode, Repo, RepoJob, SummaryCache
 from app.db.models.user import RefreshToken, Role, User
 
 __all__ = [
     "Claim",
+    "CodeChunk",
+    "CodeEdge",
+    "CodeNode",
     "LLMCall",
     "Project",
     "RefreshToken",
@@ -14,5 +17,6 @@ __all__ = [
     "RepoJob",
     "Resume",
     "Role",
+    "SummaryCache",
     "User",
 ]

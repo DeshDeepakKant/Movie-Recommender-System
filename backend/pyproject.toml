@@ -11,6 +11,7 @@ dependencies = [
     "fastapi>=0.168.3",
     "google-genai>=3.12.0",
     "pdfplumber>=0.11.11",
+    "pgvector>=0.5.1",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.4",
     "pydantic[email]>=2.14.4",

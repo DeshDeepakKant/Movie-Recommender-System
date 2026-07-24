@@ -28,3 +28,21 @@ class ResumeParse(BaseModel):
     skills: list[str]
     links: list[ParsedLink]
     injection_detected: bool
+
+
+class NotableDecision(BaseModel):
+    text: str
+    path: str
+    start_line: int
+    end_line: int
+
+
+class RepoSummary(BaseModel):
+    summary: str
+    key_responsibilities: list[str]
+    notable_decisions: list[NotableDecision]
+    complexity: Literal["low", "medium", "high"]
+    injection_detected: bool
+
+
+Difficulty = Literal["L1", "L2", "L3", "L4"]

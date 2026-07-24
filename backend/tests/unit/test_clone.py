@@ -328,10 +328,20 @@ def slow_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[], bo
     (folder / "git").chmod(0o755)
     monkeypatch.setenv("PATH", f"{folder}:{os.environ['PATH']}")
 
+    def state() -> str:
+        try:
+            stat = Path(f"/proc/{pid_file.read_text().strip()}/stat").read_text()
+        except (FileNotFoundError, ProcessLookupError):
+            return "gone"
+        return stat.rpartition(")")[2].split()[0]
+
     def child_is_running() -> bool:
-        stat_file = Path(f"/proc/{pid_file.read_text().strip()}/stat")
-        # A killed process may stay listed as a zombie ("Z") until its parent collects it
-        return stat_file.exists() and stat_file.read_text().rpartition(")")[2].split()[0] != "Z"
+        # The signal takes a moment to act, and a killed process may stay listed as a zombie
+        # ("Z") until its parent collects it
+        deadline = time.monotonic() + 2
+        while (alive := state() not in {"gone", "Z", "X"}) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return alive
 
     return child_is_running
 

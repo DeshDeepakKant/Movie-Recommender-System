@@ -44,6 +44,21 @@ def resume_parse(user: str) -> dict[str, Any]:
     return {"projects": projects, "skills": [], "links": links, "injection_detected": False}
 
 
+def repo_summarize(user: str) -> dict[str, Any]:
+    parts = blocks(user, "code")
+    symbols = re.findall(r"(?:def|class|function|const) (\w+)", " ".join(t for _, t in parts))
+    names = ", ".join(dict.fromkeys(symbols[:4])) or "no named symbols"
+    where = parts[0][0].get("path", "this repository") if parts else "this repository"
+    return {
+        "summary": f"Demo summary of {where}. It contains {names}.",
+        "key_responsibilities": list(dict.fromkeys(symbols[:3])),
+        "notable_decisions": [],
+        "complexity": "medium",
+        "injection_detected": False,
+    }
+
+
 DEMO_REPLIES: dict[str, Callable[[str], Any]] = {
     "resume_parse": resume_parse,
+    "repo_summarize": repo_summarize,
 }

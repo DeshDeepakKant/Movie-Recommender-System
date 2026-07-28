@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ParsedClaim(BaseModel):
@@ -46,3 +46,17 @@ class RepoSummary(BaseModel):
 
 
 Difficulty = Literal["L1", "L2", "L3", "L4"]
+
+
+class Citation(BaseModel):
+    path: str
+    start_line: int
+    end_line: int
+
+
+class GeneratedQuestion(BaseModel):
+    question: str = Field(min_length=1)
+    citations: list[Citation]
+    difficulty: Difficulty
+    intent: str
+    expected_points: list[str]

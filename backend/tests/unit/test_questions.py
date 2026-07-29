@@ -3,7 +3,8 @@ import pytest
 from app.db.models import CodeChunk
 from app.llm.fake import FakeLLMProvider
 from app.llm.provider import CallContext
-from app.llm.schemas import Citation
+from app.llm.schemas import Citation, FollowupDecision
+from app.services.interview.followups import decide_action, harder, opening_difficulty
 from app.services.interview.planner import Topic
 from app.services.interview.questions import citation_problems, generate_question, number_lines
 
@@ -84,3 +85,57 @@ async def test_code_is_sent_as_untrusted_data_with_line_numbers() -> None:
 
 def test_number_lines_starts_at_the_chunk() -> None:
     assert number_lines("a\nb", 9) == "9| a\n10| b"
+
+
+def decision(action: str) -> FollowupDecision:
+    return FollowupDecision(
+        depth=2,
+        specificity="partial",
+        claim_supported="na",
+        covered_points=[],
+        missing_points=[],
+        next_action=action,  # type: ignore[arg-type]
+        followup_question="And then?" if action == "followup" else None,
+        reason="r",
+    )
+
+
+@pytest.mark.parametrize(
+    ("proposed", "followups", "questions", "difficulty", "expected"),
+    [
+        ("followup", 0, 1, "L1", "followup"),
+        ("followup", 1, 1, "L1", "followup"),
+        ("followup", 2, 1, "L1", "next_topic"),  # at most two follow-ups per topic
+        ("harder", 0, 1, "L1", "harder"),
+        ("harder", 0, 3, "L3", "next_topic"),  # at most three questions per topic
+        ("harder", 0, 1, "L4", "next_topic"),  # nothing harder to ask
+        ("next_topic", 0, 1, "L1", "next_topic"),
+    ],
+)
+def test_code_has_the_last_word_on_what_happens_next(
+    proposed: str, followups: int, questions: int, difficulty: str, expected: str
+) -> None:
+    action = decide_action(
+        decision(proposed),
+        followups_used=followups,
+        questions_on_topic=questions,
+        difficulty=difficulty,
+    )
+    assert action == expected
+
+
+def test_followup_without_a_question_is_invalid() -> None:
+    with pytest.raises(ValueError, match="followup_question is required"):
+        FollowupDecision.model_validate(
+            decision("next_topic").model_dump() | {"next_action": "followup"}
+        )
+
+
+def test_difficulty_ladder() -> None:
+    assert [harder(level) for level in ("L1", "L3", "L4")] == ["L2", "L4", "L4"]
+    assert [opening_difficulty(level) for level in ("L1", "L2", "L3", "L4")] == [
+        "L1",
+        "L1",
+        "L2",
+        "L2",
+    ]

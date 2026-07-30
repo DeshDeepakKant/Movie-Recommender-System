@@ -58,7 +58,63 @@ def repo_summarize(user: str) -> dict[str, Any]:
     }
 
 
+_TEMPLATES = {
+    "L1": "What does {name} do, and where does it fit in the project?",
+    "L2": "Why did you build {name} this way, and what does it depend on?",
+    "L3": "What happens in {name} when its input is wrong or something it calls fails?",
+    "L4": "What would you change about {name} if it had to handle a hundred times the load?",
+}
+
+
+def question_gen(user: str) -> dict[str, Any]:
+    level = re.findall(r"Difficulty: (L\d)", user)[0]
+    asked = user.partition("Questions already asked:")[2]
+    excerpts = blocks(user, "code")
+    # Prefer an excerpt that has not come up yet, then any other wording
+    for attrs, text in excerpts:
+        names = re.findall(r"(?:def|class|function|const) (\w+)", text)
+        start, _, end = attrs["lines"].partition("-")
+        name = names[0] if names else f"the code at line {start} of {attrs['path']}"
+        question = _TEMPLATES[level].format(name=name)
+        if question not in asked:
+            break
+    else:
+        question = f"Walk me through {name} line by line: question {asked.count('- ') + 1}."
+    return {
+        "question": question,
+        "citations": [
+            {
+                "path": attrs["path"],
+                "start_line": int(start),
+                "end_line": min(int(end), int(start) + 11),
+            }
+        ],
+        "difficulty": level,
+        "intent": "Demo question",
+        "expected_points": [f"Describes what {name} does", "Refers to specific details"],
+    }
+
+
+def followup_decide(user: str) -> dict[str, Any]:
+    """Longer answers count as better ones. Crude, but enough to see every branch."""
+    length = len(blocks(user, "answer")[0][1].split())
+    points = re.findall(r"^- (.+)$", user.partition("Expected points:")[2], re.MULTILINE)
+    action = "followup" if length < 12 else "harder" if length > 40 else "next_topic"
+    return {
+        "depth": 1 if length < 12 else 3 if length > 40 else 2,
+        "specificity": "vague" if length < 12 else "specific" if length > 40 else "partial",
+        "claim_supported": "unclear",
+        "covered_points": points[:1] if length >= 12 else [],
+        "missing_points": points[1:] if length >= 12 else points,
+        "next_action": action,
+        "followup_question": "Could you give a concrete example?" if action == "followup" else None,
+        "reason": "Demo mode judges only the length of the answer.",
+    }
+
+
 DEMO_REPLIES: dict[str, Callable[[str], Any]] = {
     "resume_parse": resume_parse,
     "repo_summarize": repo_summarize,
+    "question_gen": question_gen,
+    "followup_decide": followup_decide,
 }

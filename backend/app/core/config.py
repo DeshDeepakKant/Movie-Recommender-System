@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     data_encryption_key: SecretStr = Field(min_length=32)
     resume_retention: timedelta = timedelta(days=90)
 
+    # Hard stop for one interview, thinking tokens included
+    interview_token_budget: int = 250_000
+
     # "fake" runs the whole app offline with canned, deterministic output
     llm_provider: Literal["gemini", "fake"] = "gemini"
     gemini_api_key: SecretStr = SecretStr("")

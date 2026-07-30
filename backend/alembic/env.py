@@ -25,8 +25,13 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def is_ours(name: str | None, type_: str, parent_names: object) -> bool:
+    """LangGraph creates and migrates its own checkpoint tables."""
+    return not (type_ == "table" and name is not None and name.startswith("checkpoint"))
+
+
 def run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(connection=connection, target_metadata=target_metadata, include_name=is_ours)
     with context.begin_transaction():
         context.run_migrations()
 

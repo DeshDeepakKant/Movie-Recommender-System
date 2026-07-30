@@ -20,7 +20,6 @@ from sqlalchemy import make_url, pool, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 from app.core.config import Settings
-from app.db.base import Base
 from app.db.models import User
 from app.db.session import create_session_factory
 from app.llm.fake import FakeLLMProvider
@@ -29,6 +28,7 @@ from app.main import create_app
 from app.runtime import Runtime, build_runtime
 from app.workers import tasks
 from app.workers.tasks import Analyzer
+from tests.support.seed import Seeded, seed_project
 
 # Defaults match docker-compose.yml and the CI service containers
 SERVER_URL = os.environ.get(
@@ -82,9 +82,15 @@ def migrated_database_url() -> Iterator[str]:
 async def engine(migrated_database_url: str) -> AsyncIterator[AsyncEngine]:
     engine = create_async_engine(migrated_database_url, poolclass=pool.NullPool)
     yield engine
-    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     async with engine.begin() as conn:
-        await conn.execute(text(f"TRUNCATE {tables} CASCADE"))
+        # Includes LangGraph's checkpoint tables, which are not in our metadata
+        tables = await conn.scalars(
+            text(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+                "AND tablename NOT IN ('alembic_version', 'checkpoint_migrations')"
+            )
+        )
+        await conn.execute(text(f"TRUNCATE {', '.join(tables)} CASCADE"))
     await engine.dispose()
 
 
@@ -103,7 +109,7 @@ def settings(
 
 @pytest.fixture
 def empty_redis() -> Iterator[None]:
-    """Jobs from one test must not reach the next."""
+    """Jobs and locks from one test must not reach the next."""
 
     async def flush() -> None:
         redis = Redis.from_url(REDIS_URL)
@@ -171,5 +177,22 @@ def run_jobs(settings: Settings, empty_redis: None) -> Callable[..., None]:
 
     def run(analyze: Analyzer | None = None, replies: dict[str, Any] | None = None) -> None:
         asyncio.run(process(analyze, replies))
+
+    return run
+
+
+@pytest.fixture
+def seed(settings: Settings) -> Callable[..., Seeded]:
+    """seed_project for tests that are not async."""
+
+    def run(email: str = "asha@example.com", **options: Any) -> Seeded:
+        async def insert() -> Seeded:
+            engine = create_async_engine(settings.database_url, poolclass=pool.NullPool)
+            async with create_session_factory(engine)() as session:
+                seeded = await seed_project(session, email, **options)
+            await engine.dispose()
+            return seeded
+
+        return asyncio.run(insert())
 
     return run

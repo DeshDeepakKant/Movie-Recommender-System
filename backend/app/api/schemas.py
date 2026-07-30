@@ -88,3 +88,42 @@ class ResumeOut(ORMModel):
     error: str | None
     skills: list[str]
     created_at: datetime
+
+
+# --- interviews and reports
+
+
+class InterviewCreateIn(BaseModel):
+    project_ids: list[UUID] = Field(min_length=1, max_length=5)
+    mode: Literal["interview", "practice"] = "interview"
+    time_limit_s: int = Field(default=1800, ge=300, le=3600)
+
+
+class TurnOut(ORMModel):
+    id: UUID
+    idx: int
+    role: Literal["interviewer", "candidate"]
+    text: str
+    topic: str | None
+    difficulty: Literal["L1", "L2", "L3", "L4"] | None
+    citations: list[CodeRef]
+    stt_confidence: float | None
+
+
+class InterviewOut(ORMModel):
+    id: UUID
+    mode: Literal["interview", "practice"]
+    status: Literal["created", "active", "scoring", "done", "failed"]
+    error: str | None
+    time_limit_s: int
+    time_left_s: int
+    project_names: list[str]
+    topics_covered: int
+    topics_total: int
+    started_at: datetime | None
+    ended_at: datetime | None
+    created_at: datetime
+
+
+class InterviewDetailOut(InterviewOut):
+    turns: list[TurnOut]

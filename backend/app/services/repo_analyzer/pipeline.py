@@ -16,6 +16,7 @@ from app.db.models import Claim, CodeChunk, CodeEdge, CodeNode, Project, Repo, U
 from app.llm.provider import CallContext
 from app.llm.schemas import RepoSummary
 from app.runtime import Runtime
+from app.services.injection import scan, to_signal
 from app.services.repo_analyzer.authorship import (
     authored_share,
     authorship_signals,
@@ -146,6 +147,7 @@ async def _read_checkout(runtime: Runtime, target: Target) -> Checkout:
             raise CloneError("No Python, JavaScript or TypeScript code was found in this repo.")
         authors = await line_authors(root, [file.path for file in files])
         commits = await commit_history(root)
+    planted = await asyncio.to_thread(_planted_instructions, files)
     readme = next((f.text for f in files if f.path.lower().startswith("readme")), None)
     return Checkout(
         commit_sha=cloned.commit_sha,
@@ -153,8 +155,13 @@ async def _read_checkout(runtime: Runtime, target: Target) -> Checkout:
         files=files,
         authors=authors,
         contributor_count=len(contributors(commits)),
-        signals=authorship_signals(commits, target.emails, readme),
+        signals=[*authorship_signals(commits, target.emails, readme), *planted],
     )
+
+
+def _planted_instructions(files: Sequence[SourceFile]) -> list[Signal]:
+    signal = to_signal(finding for file in files for finding in scan(file.text, file.path))
+    return [signal] if signal else []
 
 
 def content_hash(chunk: Chunk) -> str:

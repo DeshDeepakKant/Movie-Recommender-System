@@ -77,3 +77,29 @@ class FollowupDecision(BaseModel):
         if self.next_action == "followup" and not (self.followup_question or "").strip():
             raise ValueError("followup_question is required when next_action is followup")
         return self
+
+
+Dimension = Literal[
+    "code_understanding",
+    "design_reasoning",
+    "tradeoffs_and_limitations",
+    "debugging_and_testing",
+    "claim_substantiation",
+]
+
+
+class DimensionScore(BaseModel):
+    dimension: Dimension
+    score: int = Field(ge=1, le=4)
+    confidence: float = Field(ge=0, le=1)
+    quote: str
+    turn_id: str
+    code_ref: str
+    rationale: str
+
+
+class RubricResult(BaseModel):
+    scores: list[DimensionScore]
+    recommendation: Literal["strong", "mixed", "weak", "insufficient_evidence"]
+    summary: str
+    injection_detected: bool

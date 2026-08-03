@@ -2,21 +2,23 @@
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, select
 
-from app.db.models import Repo, RepoJob, Resume
+from app.db.models import Interview, Repo, RepoJob, Resume
 from app.llm.provider import LLMError
 from app.runtime import Runtime
 from app.services.repo_analyzer.clone import CloneError
 from app.services.resume_parser import parse_resume as run_resume_parser
+from app.services.scoring import score_interview as run_scoring
 
 logger = logging.getLogger(__name__)
 Context = dict[str, Any]
 Analyzer = Callable[[Runtime, UUID], Awaitable[None]]
+ABANDONED_GRACE = timedelta(minutes=10)
 
 
 def describe_failure(exc: BaseException) -> str:
@@ -77,6 +79,47 @@ async def analyze_repo(ctx: Context, repo_id: str) -> None:
             raise
     else:
         await update("done", finished_at=datetime.now(UTC))
+
+
+async def score_interview(ctx: Context, interview_id: str) -> None:
+    runtime: Runtime = ctx["runtime"]
+    async with runtime.session_factory() as session:
+        interview = await session.get(Interview, UUID(interview_id))
+        if interview is None or interview.status not in ("scoring", "failed"):
+            return  # deleted, or another copy of this job has finished
+    try:
+        await run_scoring(runtime, UUID(interview_id))
+    except Exception as exc:
+        logger.exception("interview %s could not be scored", interview_id)
+        async with runtime.session_factory() as session:
+            interview = await session.get_one(Interview, UUID(interview_id))
+            interview.status, interview.error = "failed", describe_failure(exc)
+            await session.commit()
+
+
+async def finish_abandoned_interviews(ctx: Context) -> None:
+    """Close interviews whose candidate left, and re-queue scoring jobs that got lost."""
+    runtime: Runtime = ctx["runtime"]
+    now = datetime.now(UTC)
+    async with runtime.session_factory() as session:
+        open_interviews = await session.scalars(
+            select(Interview).where(Interview.status == "active").with_for_update(skip_locked=True)
+        )
+        for interview in open_interviews:
+            started = interview.started_at or interview.created_at
+            if started + timedelta(seconds=interview.time_limit_s) + ABANDONED_GRACE < now:
+                # Backdated to the real end, so the query below picks it up straight away
+                interview.status = "scoring"
+                interview.ended_at = started + timedelta(seconds=interview.time_limit_s)
+        await session.commit()
+        waiting = await session.scalars(
+            select(Interview.id).where(
+                Interview.status == "scoring", Interview.ended_at <= now - ABANDONED_GRACE
+            )
+        )
+        stuck = list(waiting)
+    for interview_id in stuck:
+        await score_interview(ctx, str(interview_id))
 
 
 async def delete_expired_resumes(ctx: Context) -> None:

@@ -29,9 +29,11 @@ class WorkerSettings:
     functions: ClassVar[list[Any]] = [
         tasks.parse_resume,
         tasks.analyze_repo,
+        tasks.score_interview,
     ]
     cron_jobs: ClassVar[list[Any]] = [
         cron(tasks.delete_expired_resumes, hour=3, minute=0),
+        cron(tasks.finish_abandoned_interviews, minute=set(range(0, 60, 5))),
     ]
     redis_settings = RedisSettings.from_dsn(Settings().redis_url)
     on_startup = startup

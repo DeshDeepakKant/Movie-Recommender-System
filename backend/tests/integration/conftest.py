@@ -164,7 +164,7 @@ def run_jobs(settings: Settings, empty_redis: None) -> Callable[..., None]:
             recorder = DbCallRecorder(runtime.session_factory)
             runtime = replace(runtime, llm=FakeLLMProvider(replies, recorder))
         worker = Worker(
-            functions=[tasks.parse_resume, tasks.analyze_repo],
+            functions=[tasks.parse_resume, tasks.analyze_repo, tasks.score_interview],
             redis_settings=RedisSettings.from_dsn(settings.redis_url),
             ctx={"runtime": runtime, "analyze": analyze},
             burst=True,

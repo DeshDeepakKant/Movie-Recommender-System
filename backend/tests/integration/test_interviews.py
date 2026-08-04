@@ -78,6 +78,7 @@ def test_a_full_text_interview_over_websocket(
 
     run_jobs()
     assert client.get(f"{INTERVIEWS}/{interview_id}", headers=headers).json()["status"] == "done"
+    assert client.get(last["report_url"], headers=headers).status_code == 200
 
 
 def test_reconnecting_repeats_the_current_question(
@@ -112,6 +113,27 @@ def test_practice_mode_gives_feedback_after_each_answer(
         "covered_points": ["what it does"],
         "missing_points": ["why"],
     }
+
+
+def test_ending_early_goes_to_scoring(
+    client: TestClient, sign_in: SignIn, seed: Seed, run_jobs: Callable[..., None]
+) -> None:
+    headers = sign_in()
+    seeded = seed()
+    over_ws, over_http = create(client, headers, seeded), create(client, headers, seeded)
+    with connect(client, over_ws) as ws:
+        authenticate(ws, headers)
+        receive_until(ws, "question")
+        ws.send_json({"type": "end"})
+        receive_until(ws, "ended")
+    response = client.post(f"{INTERVIEWS}/{over_http}/end", headers=headers)
+    assert response.json()["status"] == "scoring"
+
+    run_jobs()
+    for interview_id in (over_ws, over_http):
+        report = client.get(f"{INTERVIEWS}/{interview_id}/report", headers=headers).json()
+        assert report["scores"] == []
+        assert "nothing to assess" in report["summary"]
 
 
 def test_bad_messages_do_not_end_the_interview(

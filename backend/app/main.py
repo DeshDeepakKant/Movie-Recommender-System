@@ -6,7 +6,7 @@ from fastapi import APIRouter, FastAPI
 from redis.asyncio import ConnectionPool
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.api import auth, config, health, interviews, projects, resumes
+from app.api import auth, config, health, interviews, projects, reports, resumes
 from app.core.config import Settings
 from app.db.session import create_session_factory
 from app.runtime import build_runtime
@@ -44,7 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
 
     api = APIRouter(prefix="/api/v1")
-    for module in (auth, config, resumes, projects, interviews):
+    for module in (auth, config, resumes, projects, interviews, reports):
         api.include_router(module.router)
     app.include_router(api)
     return app

@@ -10,6 +10,8 @@ from app.api import auth, config, health, interviews, projects, resumes
 from app.core.config import Settings
 from app.db.session import create_session_factory
 from app.runtime import build_runtime
+from app.services.interview.checkpoints import LazyCheckpointer
+from app.services.interview.engine import InterviewEngine
 from app.services.jobs import ArqJobQueue
 
 
@@ -24,9 +26,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Connects lazily, so the API can start and report "degraded" while Redis is down
         app.state.redis = ArqRedis(ConnectionPool.from_url(settings.redis_url))
         app.state.queue = ArqJobQueue(app.state.redis)
+        app.state.checkpointer = checkpointer = LazyCheckpointer(settings.database_url)
+
+        async def interview_engine() -> InterviewEngine:
+            return InterviewEngine(app.state.runtime, await checkpointer.get())
+
+        app.state.interview_engine = interview_engine
         try:
             yield
         finally:
+            await checkpointer.close()
             await app.state.redis.aclose()
             await app.state.engine.dispose()
 

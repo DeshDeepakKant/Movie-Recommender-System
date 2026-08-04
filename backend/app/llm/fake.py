@@ -39,7 +39,7 @@ class FakeLLMProvider:
 
     def __init__(self, replies: Mapping[str, Replies], recorder: CallRecorder | None = None):
         self._replies = dict(replies)
-        self._recorder = recorder
+        self.recorder = recorder
         self.calls: list[FakeCall] = []
 
     async def generate_json[T: BaseModel](
@@ -68,8 +68,8 @@ class FakeLLMProvider:
             error = str(exc)
             raise LLMOutputError(f"{prompt_id}: {exc}") from exc
         finally:
-            if self._recorder is not None:
-                await self._recorder.record(
+            if self.recorder is not None:
+                await self.recorder.record(
                     CallRecord(
                         prompt_id=prompt_id,
                         prompt_version=version,

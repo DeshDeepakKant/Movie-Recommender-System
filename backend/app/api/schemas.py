@@ -127,3 +127,59 @@ class InterviewOut(ORMModel):
 
 class InterviewDetailOut(InterviewOut):
     turns: list[TurnOut]
+
+
+# --- WebSocket /interviews/{id}/ws
+
+
+class AuthMessage(BaseModel):
+    type: Literal["auth"]
+    token: str
+
+
+class AnswerMessage(BaseModel):
+    type: Literal["answer"]
+    turn_id: UUID  # the question being answered; a late duplicate is ignored
+    text: str = Field(min_length=1, max_length=8000)
+    stt_confidence: float | None = None
+    spoken: bool = False
+
+
+class EndMessage(BaseModel):
+    type: Literal["end"]
+
+
+class QuestionMessage(BaseModel):
+    type: Literal["question"] = "question"
+    turn_id: UUID
+    text: str
+    citations: list[CodeRef]
+    topic: str
+    difficulty: Literal["L1", "L2", "L3", "L4"]
+
+
+class StatusMessage(BaseModel):
+    type: Literal["status"] = "status"
+    time_left_s: int
+    topics_covered: int
+    topics_total: int
+
+
+class FeedbackMessage(BaseModel):
+    """Practice mode only."""
+
+    type: Literal["feedback"] = "feedback"
+    turn_id: UUID
+    covered_points: list[str]
+    missing_points: list[str]
+
+
+class EndedMessage(BaseModel):
+    type: Literal["ended"] = "ended"
+    report_url: str
+
+
+class ErrorMessage(BaseModel):
+    type: Literal["error"] = "error"
+    code: str
+    message: str

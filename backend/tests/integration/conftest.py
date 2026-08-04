@@ -196,3 +196,15 @@ def seed(settings: Settings) -> Callable[..., Seeded]:
         return asyncio.run(insert())
 
     return run
+
+
+@pytest.fixture
+def use_llm(client: TestClient) -> Callable[[FakeLLMProvider], None]:
+    """Swap the model the running app talks to. Its calls are logged like real ones."""
+
+    def swap(llm: FakeLLMProvider) -> None:
+        app = client.app
+        llm.recorder = DbCallRecorder(app.state.session_factory)  # type: ignore[attr-defined]
+        app.state.runtime = replace(app.state.runtime, llm=llm)  # type: ignore[attr-defined]
+
+    return swap

@@ -1,13 +1,22 @@
-"""The job that tidies up abandoned interviews."""
+"""The admin command and the job that tidies up abandoned interviews."""
 
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Interview, Report, User
+from app.cli import set_role
+from app.db.models import Interview, Report, Role, User
 from app.runtime import Runtime
 from app.workers.tasks import finish_abandoned_interviews
+
+
+async def test_set_role(session: AsyncSession) -> None:
+    session.add(User(email="meera@example.com", password_hash="x"))
+    await session.commit()
+    assert await set_role(session, " Meera@Example.com ", Role.REVIEWER)
+    assert (await session.scalars(select(User.role))).one() == Role.REVIEWER
+    assert not await set_role(session, "nobody@example.com", Role.ADMIN)
 
 
 async def test_abandoned_interviews_are_closed_and_scored(

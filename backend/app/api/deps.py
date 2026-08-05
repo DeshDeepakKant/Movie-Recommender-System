@@ -12,6 +12,8 @@ from app.core.security import InvalidTokenError, read_token
 from app.db.models import Role, User
 from app.db.session import get_session
 from app.runtime import Runtime
+from app.services.interview.checkpoints import LazyCheckpointer
+from app.services.interview.engine import InterviewEngine
 from app.services.jobs import JobQueue
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -29,9 +31,19 @@ def get_queue(request: Request) -> JobQueue:
     return cast(JobQueue, request.app.state.queue)
 
 
+def get_checkpointer(request: Request) -> LazyCheckpointer:
+    return cast(LazyCheckpointer, request.app.state.checkpointer)
+
+
+async def get_engine(request: Request) -> InterviewEngine:
+    return cast(InterviewEngine, await request.app.state.interview_engine())
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 RuntimeDep = Annotated[Runtime, Depends(get_runtime)]
 QueueDep = Annotated[JobQueue, Depends(get_queue)]
+CheckpointerDep = Annotated[LazyCheckpointer, Depends(get_checkpointer)]
+EngineDep = Annotated[InterviewEngine, Depends(get_engine)]
 _bearer = HTTPBearer(auto_error=False)
 
 

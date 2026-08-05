@@ -1,27 +1,49 @@
+import asyncio
+import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     CurrentUser,
+    EngineDep,
+    QueueDep,
     SessionDep,
     SettingsDep,
 )
 from app.api.schemas import (
+    AnswerMessage,
+    AuthMessage,
+    EndedMessage,
+    EndMessage,
+    ErrorMessage,
+    FeedbackMessage,
     InterviewCreateIn,
     InterviewDetailOut,
     InterviewOut,
+    QuestionMessage,
+    StatusMessage,
     TurnOut,
 )
-from app.db.models import Interview, Project, Role
-from app.services.interview.engine import time_left_s
+from app.core.security import InvalidTokenError, read_token
+from app.db.models import Interview, Project, Role, User
+from app.llm.provider import LLMError
+from app.services.interview.engine import InterviewEngine, Step, time_left_s
 from app.services.interview.inputs import has_authored_code
+from app.services.jobs import JobQueue
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/interviews", tags=["interviews"])
+
+AUTH_TIMEOUT_S = 10
+LOCK_TIMEOUT_S = 300  # longer than any single engine step
+CLIENT_MESSAGE: TypeAdapter[AnswerMessage | EndMessage] = TypeAdapter(AnswerMessage | EndMessage)
 
 
 def to_out(interview: Interview) -> InterviewOut:
@@ -112,3 +134,161 @@ async def get_interview(interview: ReadableInterview, session: SessionDep) -> In
         **to_out(interview).model_dump(),
         turns=[TurnOut.model_validate(turn) for turn in interview.turns],
     )
+
+
+@router.post("/{interview_id}/end")
+async def end_interview(
+    interview: ReadableInterview,
+    user: CurrentUser,
+    session: SessionDep,
+    engine: EngineDep,
+    queue: QueueDep,
+) -> InterviewOut:
+    if interview.candidate_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview not found")
+    if interview.status in ("created", "active"):
+        await engine.end(interview.id)
+        await queue.score_interview(interview.id)
+        await session.refresh(interview)
+    return to_out(interview)
+
+
+@router.websocket("/{interview_id}/ws")
+async def interview_socket(websocket: WebSocket, interview_id: UUID) -> None:
+    await websocket.accept()
+    app = websocket.app
+    async with app.state.session_factory() as session:
+        interview = await _authenticate(websocket, session, interview_id)
+    if interview is None:
+        return
+    lazy_engine = app.state.interview_engine
+    connection = _Connection(websocket, interview_id, await lazy_engine(), app.state)
+    try:
+        await connection.run()
+    except WebSocketDisconnect:
+        pass  # the interview is checkpointed; the candidate can reconnect
+
+
+async def _authenticate(
+    websocket: WebSocket, session: AsyncSession, interview_id: UUID
+) -> Interview | None:
+    """The token travels in the first message, because URLs end up in access logs."""
+    try:
+        async with asyncio.timeout(AUTH_TIMEOUT_S):
+            message = AuthMessage.model_validate_json(await websocket.receive_text())
+        user_id = read_token(message.token, "access", websocket.app.state.settings)
+    except (TimeoutError, ValidationError, InvalidTokenError):
+        await _send(websocket, ErrorMessage(code="unauthorized", message="Please sign in again."))
+        await websocket.close(status.WS_1008_POLICY_VIOLATION)
+        return None
+    except WebSocketDisconnect:
+        return None
+    interview = await session.get(Interview, interview_id)
+    if (
+        interview is None
+        or interview.candidate_id != user_id
+        or not await session.get(User, user_id)
+    ):
+        await _send(websocket, ErrorMessage(code="not_found", message="Interview not found."))
+        await websocket.close(status.WS_1008_POLICY_VIOLATION)
+        return None
+    return interview
+
+
+async def _send(websocket: WebSocket, message: BaseModel) -> None:
+    await websocket.send_text(message.model_dump_json())
+
+
+class _Connection:
+    """One browser tab taking part in one interview."""
+
+    def __init__(
+        self, websocket: WebSocket, interview_id: UUID, engine: InterviewEngine, state: Any
+    ) -> None:
+        self._websocket = websocket
+        self._id = interview_id
+        self._engine = engine
+        self._state = state
+
+    async def run(self) -> None:
+        step = await self._advance(None)
+        while step is None or not step.ended:
+            message = await self._receive()
+            if message is not None:
+                step = await self._advance(message) or step
+        await _send(
+            self._websocket, EndedMessage(report_url=f"/api/v1/interviews/{self._id}/report")
+        )
+        await self._websocket.close()
+
+    async def _receive(self) -> AnswerMessage | EndMessage | None:
+        """The next valid message, or the end of the interview once its time is up."""
+        interview = await self._load()
+        try:
+            async with asyncio.timeout(time_left_s(interview, datetime.now(UTC))):
+                raw = await self._websocket.receive_text()
+        except TimeoutError:
+            return EndMessage(type="end")
+        try:
+            return CLIENT_MESSAGE.validate_json(raw)
+        except ValidationError:
+            await _send(
+                self._websocket,
+                ErrorMessage(code="bad_message", message="That message was not understood."),
+            )
+            return None
+
+    async def _advance(self, message: AnswerMessage | EndMessage | None) -> Step | None:
+        """Run the engine, then tell the client where things stand. None if the AI failed."""
+        try:
+            # One step at a time per interview, even with two tabs open
+            async with self._state.redis.lock(f"interview:{self._id}", timeout=LOCK_TIMEOUT_S):
+                interview = await self._load()
+                if interview.status not in ("created", "active"):
+                    return Step(question=None, feedback=None, ended=True)
+                if isinstance(message, AnswerMessage):
+                    step = await self._engine.answer(
+                        self._id,
+                        str(message.turn_id),
+                        message.text,
+                        spoken=message.spoken,
+                        stt_confidence=message.stt_confidence,
+                    )
+                elif message is not None:
+                    step = await self._engine.end(self._id)
+                else:
+                    step = await self._engine.resume(self._id)
+        except LLMError:
+            logger.exception("interview %s: the AI failed", self._id)
+            text = (
+                "The AI did not respond. Your answer is saved. Send it again to continue."
+                if isinstance(message, AnswerMessage)
+                else "The AI did not respond. Reload the page to try again."
+            )
+            await _send(self._websocket, ErrorMessage(code="ai_unavailable", message=text))
+            return None
+        if step.ended:
+            queue: JobQueue = self._state.queue
+            await queue.score_interview(self._id)
+        await self._report(step, is_answer=isinstance(message, AnswerMessage))
+        return step
+
+    async def _report(self, step: Step, *, is_answer: bool) -> None:
+        interview = await self._load()
+        if is_answer and step.feedback and interview.mode == "practice":
+            await _send(self._websocket, FeedbackMessage.model_validate(step.feedback))
+        await _send(
+            self._websocket,
+            StatusMessage(
+                time_left_s=time_left_s(interview, datetime.now(UTC)),
+                topics_covered=interview.topics_covered,
+                topics_total=len(interview.topic_plan),
+            ),
+        )
+        if step.question:
+            await _send(self._websocket, QuestionMessage.model_validate(step.question))
+
+    async def _load(self) -> Interview:
+        async with self._state.session_factory() as session:
+            interview: Interview = await session.get_one(Interview, self._id)
+            return interview

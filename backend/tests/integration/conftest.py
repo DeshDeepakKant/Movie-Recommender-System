@@ -164,7 +164,7 @@ def run_jobs(settings: Settings, empty_redis: None) -> Callable[..., None]:
             recorder = DbCallRecorder(runtime.session_factory)
             runtime = replace(runtime, llm=FakeLLMProvider(replies, recorder))
         worker = Worker(
-            functions=[tasks.parse_resume, tasks.analyze_repo],
+            functions=[tasks.parse_resume, tasks.analyze_repo, tasks.score_interview],
             redis_settings=RedisSettings.from_dsn(settings.redis_url),
             ctx={"runtime": runtime, "analyze": analyze},
             burst=True,
@@ -196,3 +196,15 @@ def seed(settings: Settings) -> Callable[..., Seeded]:
         return asyncio.run(insert())
 
     return run
+
+
+@pytest.fixture
+def use_llm(client: TestClient) -> Callable[[FakeLLMProvider], None]:
+    """Swap the model the running app talks to. Its calls are logged like real ones."""
+
+    def swap(llm: FakeLLMProvider) -> None:
+        app = client.app
+        llm.recorder = DbCallRecorder(app.state.session_factory)  # type: ignore[attr-defined]
+        app.state.runtime = replace(app.state.runtime, llm=llm)  # type: ignore[attr-defined]
+
+    return swap

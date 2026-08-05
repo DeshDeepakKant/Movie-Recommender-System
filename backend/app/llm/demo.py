@@ -112,9 +112,37 @@ def followup_decide(user: str) -> dict[str, Any]:
     }
 
 
+def rubric_score(user: str) -> dict[str, Any]:
+    cited = re.findall(r"about ([^\n]+?:\d+-\d+)", user)
+    answers = [(attrs["turn_id"], text) for attrs, text in blocks(user, "answer")]
+    turn_id, text = max(answers, key=lambda answer: len(answer[1]))
+    quote = " ".join(text.split()[:20])
+    average = sum(len(answer.split()) for _, answer in answers) / len(answers)
+    score = 1 if average < 5 else 2 if average < 20 else 3
+    return {
+        "scores": [
+            {
+                "dimension": dimension,
+                "score": score,
+                "confidence": 0.3,
+                "quote": quote,
+                "turn_id": turn_id,
+                "code_ref": cited[0],
+                "rationale": "Demo mode: based only on how long the answers were.",
+            }
+            for dimension in ("code_understanding", "design_reasoning")
+        ],
+        "recommendation": "insufficient_evidence" if average < 5 else "mixed",
+        "summary": "This report was written in demo mode, without a real AI model. "
+        "It shows the format only and says nothing about the candidate.",
+        "injection_detected": False,
+    }
+
+
 DEMO_REPLIES: dict[str, Callable[[str], Any]] = {
     "resume_parse": resume_parse,
     "repo_summarize": repo_summarize,
     "question_gen": question_gen,
     "followup_decide": followup_decide,
+    "rubric_score": rubric_score,
 }

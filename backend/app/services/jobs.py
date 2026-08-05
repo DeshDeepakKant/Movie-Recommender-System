@@ -11,6 +11,8 @@ class JobQueue(Protocol):
 
     async def analyze_repo(self, repo_id: UUID, job_id: str) -> None: ...
 
+    async def score_interview(self, interview_id: UUID) -> None: ...
+
 
 class ArqJobQueue:
     def __init__(self, redis: ArqRedis) -> None:
@@ -21,3 +23,6 @@ class ArqJobQueue:
 
     async def analyze_repo(self, repo_id: UUID, job_id: str) -> None:
         await self._redis.enqueue_job("analyze_repo", str(repo_id), _job_id=job_id)
+
+    async def score_interview(self, interview_id: UUID) -> None:
+        await self._redis.enqueue_job("score_interview", str(interview_id), _job_id=uuid4().hex)

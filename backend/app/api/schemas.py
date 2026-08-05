@@ -127,3 +127,124 @@ class InterviewOut(ORMModel):
 
 class InterviewDetailOut(InterviewOut):
     turns: list[TurnOut]
+
+
+class HumanScoreOut(ORMModel):
+    score: int
+    rationale: str
+    grader_email: str
+
+
+class ScoreOut(ORMModel):
+    id: UUID
+    dimension: Literal[
+        "code_understanding",
+        "design_reasoning",
+        "tradeoffs_and_limitations",
+        "debugging_and_testing",
+        "claim_substantiation",
+    ]
+    score: int
+    confidence: float
+    quote: str
+    turn_id: UUID | None
+    code_ref: str | None  # "path:start-end"
+    rationale: str
+    flagged: bool  # the quote or code reference could not be verified
+    human: HumanScoreOut | None  # reviewers only
+
+
+class ReportOut(BaseModel):
+    """Reviewer-only fields are null for the candidate, except their own practice results.
+
+    `scores` leaves out any dimension the interview did not cover.
+    """
+
+    id: UUID
+    interview_id: UUID
+    mode: Literal["interview", "practice"]
+    summary: str
+    scores: list[ScoreOut]
+    recommendation: Literal["strong", "mixed", "weak", "insufficient_evidence"] | None
+    signals: list[SignalOut] | None
+    decision: Literal["advance", "hold", "reject"] | None
+    decided_by: str | None
+    stt_used: bool  # some answers were transcribed from speech
+    models: dict[str, str] | None
+    prompt_versions: dict[str, int] | None
+
+
+class ScoreOverrideIn(BaseModel):
+    score: int = Field(ge=1, le=4)
+    rationale: str = Field(min_length=3, max_length=2000)
+
+
+class DecisionIn(BaseModel):
+    decision: Literal["advance", "hold", "reject"]
+
+
+class ReviewerInterviewOut(BaseModel):
+    id: UUID
+    candidate_email: str
+    mode: Literal["interview", "practice"]
+    status: Literal["created", "active", "scoring", "done", "failed"]
+    project_names: list[str]
+    recommendation: Literal["strong", "mixed", "weak", "insufficient_evidence"] | None
+    decision: Literal["advance", "hold", "reject"] | None
+    created_at: datetime
+
+
+# --- WebSocket /interviews/{id}/ws
+
+
+class AuthMessage(BaseModel):
+    type: Literal["auth"]
+    token: str
+
+
+class AnswerMessage(BaseModel):
+    type: Literal["answer"]
+    turn_id: UUID  # the question being answered; a late duplicate is ignored
+    text: str = Field(min_length=1, max_length=8000)
+    stt_confidence: float | None = None
+    spoken: bool = False
+
+
+class EndMessage(BaseModel):
+    type: Literal["end"]
+
+
+class QuestionMessage(BaseModel):
+    type: Literal["question"] = "question"
+    turn_id: UUID
+    text: str
+    citations: list[CodeRef]
+    topic: str
+    difficulty: Literal["L1", "L2", "L3", "L4"]
+
+
+class StatusMessage(BaseModel):
+    type: Literal["status"] = "status"
+    time_left_s: int
+    topics_covered: int
+    topics_total: int
+
+
+class FeedbackMessage(BaseModel):
+    """Practice mode only."""
+
+    type: Literal["feedback"] = "feedback"
+    turn_id: UUID
+    covered_points: list[str]
+    missing_points: list[str]
+
+
+class EndedMessage(BaseModel):
+    type: Literal["ended"] = "ended"
+    report_url: str
+
+
+class ErrorMessage(BaseModel):
+    type: Literal["error"] = "error"
+    code: str
+    message: str

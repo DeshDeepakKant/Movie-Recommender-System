@@ -6,11 +6,11 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import TextCipher
-from app.db.models import EvalLabel
+from app.db.models import CodeChunk, EvalLabel, Interview, Project, Resume, Turn
 from app.llm.fake import FakeLLMProvider
 from app.runtime import Runtime
 from app.services.scoring import score_interview
@@ -242,3 +242,22 @@ async def test_planted_instructions_become_a_signal_and_leave_scores_alone(
     [signal] = planted["signals"]
     assert signal["kind"] == "planted_instructions"
     assert "the resume, answer 1" in signal["explanation"]
+
+
+async def test_deleting_my_data_removes_every_trace(
+    client: TestClient, sign_in: SignIn, finish_interview: Finish, session: AsyncSession
+) -> None:
+    headers = await asyncio.to_thread(sign_in)
+    other = await asyncio.to_thread(sign_in, "ravi@example.com")
+    await asyncio.to_thread(finish_interview, headers)
+    kept, _ = await asyncio.to_thread(finish_interview, other, email="ravi@example.com")
+
+    assert client.delete("/api/v1/me/data", headers=headers).status_code == 204
+    for model in (Interview, Project):
+        assert await session.scalar(select(func.count()).select_from(model)) == 1
+    assert await session.scalar(select(func.count()).select_from(Resume)) == 0
+    assert await session.scalar(select(func.count(Turn.interview_id.distinct()))) == 1
+    assert await session.scalar(select(func.count(CodeChunk.repo_id.distinct()))) == 1
+    threads = await session.scalars(text("SELECT DISTINCT thread_id FROM checkpoints"))
+    assert list(threads) == [kept]
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200

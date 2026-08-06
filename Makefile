@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down migrate test test-web test-live lint lint-api lint-web format
+.PHONY: help install up down migrate test test-web test-live lint lint-api lint-web format api-types
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-10s %s\n", $$1, $$2}'
@@ -33,6 +33,10 @@ lint-api:
 
 lint-web:
 	cd frontend && npm run lint
+
+api-types: ## Regenerate the frontend's types after an API change
+	cd backend && uv run python -m app.openapi > ../frontend/openapi.json
+	cd frontend && npm run api:types
 
 format: ## Fix lint and formatting
 	cd backend && uv run ruff check --fix . && uv run ruff format .

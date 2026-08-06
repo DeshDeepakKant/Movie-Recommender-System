@@ -1,0 +1,177 @@
+@import 'tailwindcss';
+
+/*
+ * Colour has meaning here, after the green-bar paper code listings used to be printed on:
+ *   ink      printed by the machine: questions, scores, rationale
+ *   listing  evidence: a file and line range, or a verbatim quote
+ *   pen      written by a person: answers, overrides, decisions, and anything you can press
+ *   caution  needs a second look
+ */
+:root {
+  color-scheme: light dark;
+
+  --paper: #fbfcfb;
+  --raised: #f2f5f3;
+  --ink: #17201b;
+  --muted: #55615a;
+  --rule: #d6ded8;
+  --edge: #77857c;
+  --listing: #dcefe2;
+  --listing-ink: #174a2f;
+  --listing-rule: #a9cfb6;
+  --pen: #2340a6;
+  --pen-strong: #172d7c;
+  --pen-wash: #e9edfa;
+  --on-pen: #ffffff;
+  --caution: #7c4a03;
+  --caution-wash: #fcf0d9;
+  --danger: #a01c1c;
+  --danger-wash: #fbe9e7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0f1512;
+    --raised: #171f1b;
+    --ink: #e4ebe6;
+    --muted: #9daba2;
+    --rule: #2a352f;
+    --edge: #73837a;
+    --listing: #173424;
+    --listing-ink: #b5e3c5;
+    --listing-rule: #2f5c42;
+    --pen: #a5b8ff;
+    --pen-strong: #c6d2ff;
+    --pen-wash: #1b2443;
+    --on-pen: #0d1433;
+    --caution: #f0c27a;
+    --caution-wash: #33270f;
+    --danger: #ffaba3;
+    --danger-wash: #3b1a17;
+  }
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-paper: var(--paper);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-edge: var(--edge);
+  --color-listing: var(--listing);
+  --color-listing-ink: var(--listing-ink);
+  --color-listing-rule: var(--listing-rule);
+  --color-pen: var(--pen);
+  --color-pen-strong: var(--pen-strong);
+  --color-pen-wash: var(--pen-wash);
+  --color-on-pen: var(--on-pen);
+  --color-caution: var(--caution);
+  --color-caution-wash: var(--caution-wash);
+  --color-danger: var(--danger);
+  --color-danger-wash: var(--danger-wash);
+
+  --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'IBM Plex Serif', ui-serif, Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    line-height: 1.55;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  dd {
+    overflow-wrap: anywhere;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pen);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  main:focus {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* A file and line range, always set on a band of listing paper */
+  .code-ref {
+    @apply bg-listing font-mono text-listing-ink;
+    padding: 0.1em 0.4em;
+    font-size: 0.875em;
+    overflow-wrap: anywhere;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  .code-ref-lines {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  a.code-ref {
+    text-decoration: underline;
+    text-decoration-color: var(--listing-rule);
+    text-underline-offset: 0.25em;
+  }
+
+  a.code-ref:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* Several references: alternating bands with the sprocket holes down the side */
+  .listing {
+    border-block: 1px solid var(--listing-rule);
+    padding-left: 1.75rem;
+    background-image: radial-gradient(circle at center, var(--listing-rule) 0 3px, transparent 3.5px);
+    background-size: 1.75rem 1rem;
+    background-repeat: repeat-y;
+  }
+
+  .listing > li {
+    padding: 0.35rem 0.6rem;
+    border-left: 1px dashed var(--listing-rule);
+  }
+
+  .listing > li:nth-child(odd) {
+    background: var(--listing);
+  }
+
+  .listing .code-ref {
+    background: none;
+    padding: 0;
+  }
+
+  .working {
+    animation: working 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes working {
+  50% {
+    opacity: 0.35;
+  }
+}

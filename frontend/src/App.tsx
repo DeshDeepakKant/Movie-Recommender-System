@@ -4,8 +4,9 @@ import { Link, Navigate, Route, Routes, useOutletContext } from 'react-router'
 import { getSessionState, onUserSwitched, subscribe } from './api/session'
 import type { User } from './api/types'
 import { AuthPage } from './auth/AuthPage'
-import { RequireSession, SignedOutOnly } from './auth/guards'
-import { homeFor } from './auth/useSession'
+import { RequireRole, RequireSession, SignedOutOnly } from './auth/guards'
+import { homeFor, isCandidate } from './auth/useSession'
+import { CandidateHome } from './candidate/CandidateHome'
 import { Layout } from './components/Layout'
 import { PageHeader } from './components/Section'
 
@@ -20,6 +21,9 @@ export function App() {
         </Route>
         <Route element={<RequireSession />}>
           <Route index element={<Home />} />
+          <Route element={<RequireRole allow={isCandidate} />}>
+            <Route path="projects" element={<CandidateHome />} />
+          </Route>
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

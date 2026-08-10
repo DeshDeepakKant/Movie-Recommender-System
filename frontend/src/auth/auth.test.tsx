@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { getSessionState } from '../api/session'
 import { aUser } from '../test/fixtures'
 import { callsTo, failure, mockApi } from '../test/mockApi'
 import { renderApp } from '../test/renderApp'
@@ -14,6 +15,17 @@ const LISTS = {
 const path = () => screen.getByTestId('path').textContent
 
 describe('signing in', () => {
+  it('signs in and opens the page that was asked for', async () => {
+    mockApi({ ...LISTS, 'POST /auth/login': TOKENS, 'GET /auth/me': aUser() })
+    const { user } = renderApp('/projects?from=mail', { signedIn: false })
+    await waitFor(() => expect(path()).toBe('/login'))
+
+    await user.type(screen.getByLabelText('Email'), 'asha@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correct horse')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await waitFor(() => expect(path()).toBe('/projects?from=mail'))
+  })
 
   it('shows why signing in failed, without trying to refresh', async () => {
     const calls = mockApi({ 'POST /auth/login': failure(401, 'Wrong email or password') })
@@ -43,6 +55,24 @@ describe('signing in', () => {
     await user.type(screen.getByLabelText('Password'), ' no more')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     await waitFor(() => expect(path()).toBe('/projects'))
+  })
+
+  it('says so when the session has ended', async () => {
+    mockApi({
+      'GET /auth/me': failure(401, 'Not authenticated'),
+      'POST /auth/refresh': failure(401, 'Invalid refresh token'),
+    })
+    renderApp('/projects')
+    expect(await screen.findByText(/Your session has ended/)).toBeInTheDocument()
+    expect(path()).toBe('/login')
+  })
+
+  it('offers a retry, not the sign-in page, when the server is down', async () => {
+    mockApi({ 'GET /auth/me': failure(503, 'Database is down') })
+    renderApp('/projects')
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Database is down')
+    expect(getSessionState()).toBe('active')
   })
 })
 

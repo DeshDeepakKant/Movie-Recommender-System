@@ -43,5 +43,22 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked
         working-directory: backend
-      - run: make lint
+      - run: make lint-api
       - run: make test
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: make lint-web
+      - run: make test-web
+      - run: npm run build
+        working-directory: frontend

@@ -1,11 +1,12 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down migrate test test-live lint format
+.PHONY: help install up down migrate test test-web test-live lint lint-api lint-web format api-types
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-10s %s\n", $$1, $$2}'
 
-install: ## Install backend dependencies
+install: ## Install backend and frontend dependencies
 	cd backend && uv sync
+	cd frontend && npm ci
 
 up: ## Start the local stack and wait until it is healthy
 	docker compose up -d --build --wait
@@ -19,11 +20,23 @@ migrate: ## Apply database migrations
 test: ## Run backend tests
 	cd backend && uv run pytest -q
 
+test-web: ## Run frontend tests
+	cd frontend && npm test
+
 test-live: ## Call the real APIs with the keys in .env (costs a little)
 	cd backend && uv run pytest -q -m live
 
-lint: ## Check lint, formatting and types
+lint: lint-api lint-web ## Check lint, formatting and types
+
+lint-api:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app
+
+lint-web:
+	cd frontend && npm run lint
+
+api-types: ## Regenerate the frontend's types after an API change
+	cd backend && uv run python -m app.openapi > ../frontend/openapi.json
+	cd frontend && npm run api:types
 
 format: ## Fix lint and formatting
 	cd backend && uv run ruff check --fix . && uv run ruff format .

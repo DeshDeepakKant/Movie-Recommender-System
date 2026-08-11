@@ -9,6 +9,7 @@ import { homeFor, isCandidate } from './auth/useSession'
 import { CandidateHome } from './candidate/CandidateHome'
 import { Layout } from './components/Layout'
 import { PageHeader } from './components/Section'
+import { InterviewPage } from './interview/InterviewPage'
 
 export function App() {
   useClearCacheBetweenUsers()
@@ -23,6 +24,7 @@ export function App() {
           <Route index element={<Home />} />
           <Route element={<RequireRole allow={isCandidate} />}>
             <Route path="projects" element={<CandidateHome />} />
+            <Route path="interviews/:interviewId" element={<InterviewPage />} />
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />

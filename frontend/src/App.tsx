@@ -10,6 +10,7 @@ import { CandidateHome } from './candidate/CandidateHome'
 import { Layout } from './components/Layout'
 import { PageHeader } from './components/Section'
 import { InterviewPage } from './interview/InterviewPage'
+import { ReportPage } from './report/ReportPage'
 
 export function App() {
   useClearCacheBetweenUsers()
@@ -26,6 +27,7 @@ export function App() {
             <Route path="projects" element={<CandidateHome />} />
             <Route path="interviews/:interviewId" element={<InterviewPage />} />
           </Route>
+          <Route path="interviews/:interviewId/report" element={<ReportPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

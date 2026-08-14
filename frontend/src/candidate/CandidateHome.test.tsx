@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { aProject, aRepo, aResume, aUser } from '../test/fixtures'
+import { anInterview, aProject, aRepo, aResume, aUser } from '../test/fixtures'
 import { callsTo, failure, mockApi, noContent } from '../test/mockApi'
 import { renderApp } from '../test/renderApp'
 
@@ -183,7 +183,69 @@ describe('commit emails', () => {
   })
 })
 
-describe('data', () => {
+describe('starting an interview', () => {
+  it('is offered only for analysed and confirmed projects', async () => {
+    open({
+      'GET /projects': [
+        aProject({ id: 'p1', name: 'Ready' }),
+        aProject({ id: 'p2', name: 'Not mine yet', confirmed: false }),
+        aProject({ id: 'p3', name: 'Unread', repo: aRepo({ status: 'pending' }) }),
+      ],
+    })
+    const start = within(await section('Start an interview'))
+    expect(await start.findByRole('checkbox', { name: /Ready/ })).toBeEnabled()
+    expect(start.getByRole('checkbox', { name: /Not mine yet/ })).toBeDisabled()
+    expect(start.queryByText('Unread')).not.toBeInTheDocument()
+  })
+
+  it('picks the project already when there is only one', async () => {
+    open({ 'GET /projects': [aProject()] })
+    const start = within(await section('Start an interview'))
+    expect(await start.findByRole('checkbox', { name: 'Job queue' })).toBeChecked()
+  })
+
+  it('creates the interview as chosen and opens it', async () => {
+    const created = anInterview({ status: 'created', mode: 'practice' })
+    const { user, calls } = open({
+      'GET /projects': [aProject(), aProject({ id: 'project-2', name: 'Parser' })],
+      'POST /interviews': created,
+      'GET /interviews/interview-1': { ...created, turns: [] },
+    })
+    await user.click(await screen.findByRole('button', { name: 'Set up interview' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one project.')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Job queue' }))
+    await user.click(screen.getByRole('radio', { name: /Practice/ }))
+    await user.selectOptions(screen.getByLabelText('Time limit'), '15 minutes')
+    await user.click(screen.getByRole('button', { name: 'Set up interview' }))
+
+    expect(await screen.findByRole('button', { name: 'Begin' })).toBeInTheDocument()
+    expect(callsTo(calls, 'POST /interviews')[0]?.body).toEqual({
+      project_ids: ['project-1'],
+      mode: 'practice',
+      time_limit_s: 900,
+    })
+  })
+})
+
+describe('past interviews and data', () => {
+  it('links each interview to where it continues', async () => {
+    open({
+      'GET /interviews': [
+        anInterview({ id: 'a', status: 'active' }),
+        anInterview({ id: 'b', status: 'done' }),
+      ],
+    })
+    expect(await screen.findByRole('link', { name: /Continue/ })).toHaveAttribute(
+      'href',
+      '/interviews/a',
+    )
+    expect(screen.getByRole('link', { name: /Read the report/ })).toHaveAttribute(
+      'href',
+      '/interviews/b/report',
+    )
+  })
+
   it('deletes data only after a confirmation in the page', async () => {
     const { user, calls } = open({ 'DELETE /me/data': noContent })
     const trigger = await screen.findByRole('button', { name: 'Delete my data' })

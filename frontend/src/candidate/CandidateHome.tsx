@@ -1,8 +1,10 @@
 import { PageHeader, Section } from '../components/Section'
 import { DeleteData } from './DeleteData'
 import { GitEmails } from './GitEmails'
+import { InterviewList } from './InterviewList'
 import { ProjectList } from './ProjectList'
 import { ResumeUpload } from './ResumeUpload'
+import { StartInterview } from './StartInterview'
 
 export function CandidateHome() {
   return (
@@ -23,6 +25,12 @@ export function CandidateHome() {
       </Section>
       <Section title="Projects" note="The code is read, never run.">
         <ProjectList />
+      </Section>
+      <Section title="Start an interview">
+        <StartInterview />
+      </Section>
+      <Section title="Past interviews">
+        <InterviewList />
       </Section>
       <Section title="Your data">
         <DeleteData />

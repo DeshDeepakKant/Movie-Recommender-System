@@ -5,10 +5,13 @@ import { getSessionState, onUserSwitched, subscribe } from './api/session'
 import type { User } from './api/types'
 import { AuthPage } from './auth/AuthPage'
 import { RequireRole, RequireSession, SignedOutOnly } from './auth/guards'
-import { homeFor, isCandidate } from './auth/useSession'
+import { homeFor, isCandidate, isReviewer } from './auth/useSession'
 import { CandidateHome } from './candidate/CandidateHome'
 import { Layout } from './components/Layout'
 import { PageHeader } from './components/Section'
+import { InterviewPage } from './interview/InterviewPage'
+import { ReportPage } from './report/ReportPage'
+import { ReviewPage } from './review/ReviewPage'
 
 export function App() {
   useClearCacheBetweenUsers()
@@ -23,6 +26,11 @@ export function App() {
           <Route index element={<Home />} />
           <Route element={<RequireRole allow={isCandidate} />}>
             <Route path="projects" element={<CandidateHome />} />
+            <Route path="interviews/:interviewId" element={<InterviewPage />} />
+          </Route>
+          <Route path="interviews/:interviewId/report" element={<ReportPage />} />
+          <Route element={<RequireRole allow={isReviewer} />}>
+            <Route path="review" element={<ReviewPage />} />
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />

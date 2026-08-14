@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { getSessionState } from '../api/session'
+import type { Role } from '../api/types'
 import { aUser } from '../test/fixtures'
 import { callsTo, failure, mockApi } from '../test/mockApi'
 import { renderApp } from '../test/renderApp'
@@ -73,6 +74,43 @@ describe('signing in', () => {
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Database is down')
     expect(getSessionState()).toBe('active')
+  })
+
+  it('signs out and does not send the next person to the last page', async () => {
+    mockApi({
+      ...LISTS,
+      'GET /auth/me': aUser({ role: 'reviewer' }),
+      'POST /auth/login': TOKENS,
+    })
+    const { user, queryClient } = renderApp('/review?mode=practice')
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(path()).toBe('/login'))
+    expect(queryClient.getQueryData(['review'])).toBeUndefined()
+
+    await user.type(screen.getByLabelText('Email'), 'next@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correct horse')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(path()).toBe('/review'))
+  })
+})
+
+describe('roles', () => {
+  it.each<[Role, string, string]>([
+    ['candidate', '/', '/projects'],
+    ['candidate', '/review', '/projects'],
+    ['reviewer', '/', '/review'],
+    ['reviewer', '/projects', '/review'],
+    ['reviewer', '/interviews/interview-1', '/review'],
+    ['admin', '/review', '/review'],
+    ['admin', '/projects', '/projects'],
+  ])('a %s who opens %s lands on %s', async (role, opened, landed) => {
+    const calls = mockApi({ ...LISTS, 'GET /auth/me': aUser({ role }) })
+    renderApp(opened)
+    await screen.findByRole('heading', { level: 1 })
+    expect(path()).toBe(landed)
+    if (opened === '/review' && landed !== '/review') {
+      expect(callsTo(calls, 'GET /reviewer/interviews')).toHaveLength(0)
+    }
   })
 })
 

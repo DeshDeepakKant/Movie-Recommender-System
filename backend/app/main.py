@@ -6,13 +6,14 @@ from fastapi import APIRouter, FastAPI
 from redis.asyncio import ConnectionPool
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.api import auth, config, health, interviews, me, projects, reports, resumes
+from app.api import auth, config, health, interviews, me, projects, reports, resumes, voice
 from app.core.config import Settings
 from app.db.session import create_session_factory
 from app.runtime import build_runtime
 from app.services.interview.checkpoints import LazyCheckpointer
 from app.services.interview.engine import InterviewEngine
 from app.services.jobs import ArqJobQueue
+from app.voice.factory import build_speech
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -26,6 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Connects lazily, so the API can start and report "degraded" while Redis is down
         app.state.redis = ArqRedis(ConnectionPool.from_url(settings.redis_url))
         app.state.queue = ArqJobQueue(app.state.redis)
+        app.state.speech = speech = build_speech(settings)
         app.state.checkpointer = checkpointer = LazyCheckpointer(settings.database_url)
 
         async def interview_engine() -> InterviewEngine:
@@ -36,6 +38,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             await checkpointer.close()
+            if speech is not None:
+                await speech.aclose()
             await app.state.redis.aclose()
             await app.state.engine.dispose()
 
@@ -44,7 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
 
     api = APIRouter(prefix="/api/v1")
-    for module in (auth, config, resumes, projects, interviews, reports, me):
+    for module in (auth, config, resumes, projects, interviews, reports, voice, me):
         api.include_router(module.router)
     app.include_router(api)
     return app

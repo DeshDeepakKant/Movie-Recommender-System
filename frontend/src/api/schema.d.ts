@@ -355,6 +355,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/voice/synthesize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Synthesize */
+        post: operations["synthesize_api_v1_voice_synthesize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe
+         * @description The recording is never stored: it exists only while this request runs.
+         */
+        post: operations["transcribe_api_v1_voice_transcribe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -376,6 +413,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Body_transcribe_api_v1_voice_transcribe_post */
+        Body_transcribe_api_v1_voice_transcribe_post: {
+            /**
+             * Audio
+             * Format: binary
+             */
+            audio: string;
+        };
         /** Body_upload_resume_api_v1_resumes_post */
         Body_upload_resume_api_v1_resumes_post: {
             /**
@@ -818,12 +863,24 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** SynthesizeIn */
+        SynthesizeIn: {
+            /** Text */
+            text: string;
+        };
         /** TokensOut */
         TokensOut: {
             /** Access Token */
             access_token: string;
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** TranscriptOut */
+        TranscriptOut: {
+            /** Confidence */
+            confidence: number | null;
+            /** Text */
+            text: string;
         };
         /** TurnOut */
         TurnOut: {
@@ -1606,6 +1663,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewerInterviewOut"][];
+                };
+            };
+        };
+    };
+    synthesize_api_v1_voice_synthesize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SynthesizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/mpeg": unknown;
+                    "audio/wav": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_api_v1_voice_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_transcribe_api_v1_voice_transcribe_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

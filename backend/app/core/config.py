@@ -61,3 +61,8 @@ class Settings(BaseSettings):
     llm_prices: dict[str, ModelPrice] = Field(default_factory=_default_prices)
     embed_model: str = ""
     embed_dim: int = EMBED_DIM
+
+    # "fake" hears a fixed sentence and speaks silence; "off" hides voice in the UI
+    voice_provider: Literal["gyani", "fake", "off"] = "off"
+    voice_provider_api_key: SecretStr = SecretStr("")
+    voice_name: str = "Kaveri"

@@ -109,7 +109,7 @@ def settings(
 
 @pytest.fixture
 def empty_redis() -> Iterator[None]:
-    """Jobs and locks from one test must not reach the next."""
+    """Jobs, locks and request limits from one test must not reach the next."""
 
     async def flush() -> None:
         redis = Redis.from_url(REDIS_URL)

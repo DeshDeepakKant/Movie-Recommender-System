@@ -41,6 +41,8 @@ jobs:
           version: "0.13.9"
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
+      - name: Install ffmpeg (voice recordings are converted with it)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
       - run: uv sync --locked
         working-directory: backend
       - run: make lint-api

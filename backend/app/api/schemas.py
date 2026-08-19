@@ -194,6 +194,18 @@ class ReviewerInterviewOut(BaseModel):
     created_at: datetime
 
 
+# --- voice
+
+
+class TranscriptOut(BaseModel):
+    text: str
+    confidence: float | None  # None when the provider does not report one
+
+
+class SynthesizeIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
 # --- WebSocket /interviews/{id}/ws
 
 

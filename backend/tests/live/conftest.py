@@ -19,12 +19,18 @@ def recorder() -> PrintRecorder:
 
 
 @pytest.fixture
-def live_settings() -> Settings:
+def env_settings() -> Settings:
+    """Whatever the repo-root .env says, with placeholders for what live tests don't use."""
     os.environ.setdefault("DATABASE_URL", "unused")
     os.environ.setdefault("REDIS_URL", "unused")
     os.environ.setdefault("JWT_SECRET", "unused-in-live-tests-but-must-be-long")
     os.environ.setdefault("DATA_ENCRYPTION_KEY", "unused-in-live-tests-but-must-be-long")
-    settings = Settings(llm_provider="gemini")
+    return Settings()
+
+
+@pytest.fixture
+def live_settings(env_settings: Settings) -> Settings:
+    settings = env_settings.model_copy(update={"llm_provider": "gemini"})
     if not settings.gemini_api_key.get_secret_value():
         pytest.skip("GEMINI_API_KEY is not set")
     return settings

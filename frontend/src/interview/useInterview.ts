@@ -88,7 +88,12 @@ export function useInterview(interviewId: string) {
   }, [interviewId, queryClient])
 
   const setDraft = useCallback((text: string) => dispatch({ type: 'draft-changed', text }), [])
+  // A transcript arrives a while after it was asked for, so it is added to the text as it is then
+  const appendToDraft = useCallback(
+    (text: string) => dispatch({ type: 'draft-appended', text }),
+    [],
+  )
   const retryNow = useCallback(() => connection.current?.retryNow(), [])
 
-  return { state, current, submit, resendLast, end, setDraft, retryNow }
+  return { state, current, submit, resendLast, end, setDraft, appendToDraft, retryNow }
 }

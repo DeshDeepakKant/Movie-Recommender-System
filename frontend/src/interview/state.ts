@@ -36,6 +36,7 @@ export type InterviewEvent =
   | { type: 'loaded'; interview: InterviewDetail; at: number }
   | { type: 'received'; message: ServerMessage; at: number }
   | { type: 'draft-changed'; text: string }
+  | { type: 'draft-appended'; text: string }
   | { type: 'answered'; turnId: string; text: string }
   | { type: 'ended' }
 
@@ -72,6 +73,8 @@ export function reduce(state: InterviewState, event: InterviewEvent): InterviewS
       return receive(state, event.message, event.at)
     case 'draft-changed':
       return { ...state, draft: event.text }
+    case 'draft-appended':
+      return { ...state, draft: appendText(state.draft, event.text) }
     case 'answered':
       return {
         ...state,
@@ -130,6 +133,14 @@ function receive(state: InterviewState, message: ServerMessage, at: number): Int
     case 'ended':
       return { ...state, ended: true, error: null }
   }
+}
+
+/** Adds text after what is already there, never in place of it. */
+export function appendText(draft: string, text: string): string {
+  const addition = text.trim()
+  if (!addition) return draft
+  if (!draft) return addition
+  return /\s$/.test(draft) ? draft + addition : `${draft} ${addition}`
 }
 
 /** An answer the server could not handle goes back into the box, to be sent again. */

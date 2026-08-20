@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ServerMessage } from '../api/ws'
 import { anInterviewDetail, aQuestion, aTurn } from '../test/fixtures'
-import { currentExchange, initialState, reduce, type InterviewEvent } from './state'
+import { appendText, currentExchange, initialState, reduce, type InterviewEvent } from './state'
 
 const run = (...events: InterviewEvent[]) => events.reduce(reduce, initialState)
 const received = (message: ServerMessage): InterviewEvent => ({ type: 'received', message, at: 0 })
@@ -71,6 +71,25 @@ describe('interview state', () => {
     expect(state.draft).toBe('To survive')
     expect(currentExchange(state)?.turnId).toBe('turn-1')
     expect(state.error).toBe('Please send that again.')
+  })
+
+  it('adds a transcript after what is in the box, never in place of it', () => {
+    const state = run(
+      { type: 'draft-changed', text: 'It retries' },
+      { type: 'draft-appended', text: ' with a backoff ' },
+    )
+    expect(state.draft).toBe('It retries with a backoff')
+  })
+
+  it.each([
+    ['', 'Heard', 'Heard'],
+    ['Typed', '', 'Typed'],
+    ['Typed', '   ', 'Typed'],
+    ['Typed', 'heard', 'Typed heard'],
+    ['Typed\n', 'heard', 'Typed\nheard'],
+    ['Typed ', 'heard', 'Typed heard'],
+  ])('appends %j and %j as %j', (draft, text, expected) => {
+    expect(appendText(draft, text)).toBe(expected)
   })
 
   it.each(['scoring', 'done', 'failed'] as const)('is over when the status is %s', (status) => {

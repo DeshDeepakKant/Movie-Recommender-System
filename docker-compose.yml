@@ -44,6 +44,8 @@ services:
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-local-development-only-key-not-for-production}
       # Runs offline with canned output until .env says otherwise
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      # VOICE_PROVIDER=fake make up shows the voice controls without a key
+      VOICE_PROVIDER: ${VOICE_PROVIDER:-off}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

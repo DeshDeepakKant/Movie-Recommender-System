@@ -85,6 +85,7 @@ export const aTurn = (overrides: Partial<Turn> = {}): Turn => ({
   topic: 'Retries',
   difficulty: 'L1',
   citations: [{ path: 'worker/retry.py', start_line: 10, end_line: 24 }],
+  spoken: false,
   stt_confidence: null,
   ...overrides,
 })

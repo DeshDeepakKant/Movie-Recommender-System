@@ -29,7 +29,12 @@ def finish_interview(
     """Plays a one-answer interview. Returns its id and the id of the candidate's turn."""
 
     def play(
-        headers: Headers, *, mode: str = "interview", said: str = GOOD_ANSWER, **options: Any
+        headers: Headers,
+        *,
+        mode: str = "interview",
+        said: str = GOOD_ANSWER,
+        voice: dict[str, Any] | None = None,
+        **options: Any,
     ) -> tuple[str, str]:
         seeded = seed(**options)
         use_llm(FakeLLMProvider(interview_replies("next_topic")))
@@ -40,7 +45,8 @@ def finish_interview(
             ws.send_json({"type": "auth", "token": token})
             ws.receive_json()
             question = ws.receive_json()
-            ws.send_json({"type": "answer", "turn_id": question["turn_id"], "text": said})
+            answer = {"type": "answer", "turn_id": question["turn_id"], "text": said}
+            ws.send_json(answer | (voice or {}))
             while ws.receive_json()["type"] != "question":
                 pass
             ws.send_json({"type": "end"})
@@ -61,6 +67,37 @@ def get_report(client: TestClient, interview_id: str, headers: Headers) -> dict[
     assert response.status_code == 200, response.text
     report: dict[str, Any] = response.json()
     return report
+
+
+@pytest.mark.parametrize(
+    ("voice", "signals"),
+    [
+        (None, []),
+        ({"spoken": True, "stt_confidence": None}, []),
+        ({"spoken": True, "stt_confidence": 0.4}, ["low_stt_confidence"]),
+    ],
+)
+def test_spoken_answers_are_marked_and_unclear_speech_is_a_signal(
+    client: TestClient,
+    sign_in: SignIn,
+    finish_interview: Finish,
+    run_jobs: RunJobs,
+    voice: dict[str, Any] | None,
+    signals: list[str],
+) -> None:
+    headers = sign_in()
+    reviewer = sign_in("meera@example.com", role="reviewer")
+    interview_id, _ = finish_interview(headers, voice=voice)
+    run_jobs()
+    answer = client.get(f"{INTERVIEWS}/{interview_id}", headers=headers).json()["turns"][1]
+    spoken = voice is not None
+    assert (answer["spoken"], answer["stt_confidence"]) == (
+        spoken,
+        voice and voice["stt_confidence"],
+    )
+    report = get_report(client, interview_id, reviewer)
+    assert report["stt_used"] is spoken
+    assert [signal["kind"] for signal in report["signals"]] == signals
 
 
 def test_scores_carry_a_verbatim_quote_and_real_code(

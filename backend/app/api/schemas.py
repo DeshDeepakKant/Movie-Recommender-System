@@ -107,6 +107,7 @@ class TurnOut(ORMModel):
     topic: str | None
     difficulty: Literal["L1", "L2", "L3", "L4"] | None
     citations: list[CodeRef]
+    spoken: bool  # transcribed from speech, then checked and sent by the candidate
     stt_confidence: float | None
 
 

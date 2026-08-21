@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { interviewQuery, isOver, projectsQuery } from '../api/queries'
+import { configQuery, interviewQuery, isOver, projectsQuery } from '../api/queries'
 import type { InterviewDetail } from '../api/types'
 import { Button, buttonClass } from '../components/Button'
 import { CodeRefList } from '../components/CodeRef'
@@ -10,6 +10,7 @@ import { ErrorText, Notice } from '../components/Feedback'
 import { MODE_LABELS } from '../lib/format'
 import { AnswerInput } from './AnswerInput'
 import { Countdown, useSecondsLeft } from './Countdown'
+import { ReadAloud } from './ReadAloud'
 import type { Exchange, InterviewState } from './state'
 import { Feedback, Transcript } from './Transcript'
 import { useInterview } from './useInterview'
@@ -18,7 +19,9 @@ const POLL_MS = 2000
 const SLOW_REPLY_MS = 30_000
 
 export function InterviewRoom({ interview: initial }: { interview: InterviewDetail }) {
-  const { state, current, submit, resendLast, end, setDraft, retryNow } = useInterview(initial.id)
+  const { state, current, submit, resendLast, end, setDraft, appendToDraft, retryNow } =
+    useInterview(initial.id)
+  const voice = useQuery(configQuery).data?.voice_enabled ?? false
   const secondsLeft = useSecondsLeft(state.ended ? null : state.clock)
   const timeUp = secondsLeft === 0
   const interview = useInterviewUntilDone(initial, state.ended || timeUp)
@@ -84,6 +87,7 @@ export function InterviewRoom({ interview: initial }: { interview: InterviewDeta
                   </p>
                 )}
               </div>
+              {voice && current && <ReadAloud key={current.turnId} text={current.question} />}
               {current ? (
                 <CodeRefList
                   label="Code this question is about"
@@ -104,7 +108,10 @@ export function InterviewRoom({ interview: initial }: { interview: InterviewDeta
               onSubmit={submit}
               draft={state.draft}
               onDraftChange={setDraft}
+              onDraftAppend={appendToDraft}
               blocked={whyBlocked(state, current)}
+              turnId={current?.turnId ?? null}
+              voice={voice}
             />
 
             {lastAnswered?.feedback && (

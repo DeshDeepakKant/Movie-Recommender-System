@@ -129,6 +129,34 @@ describe('report', () => {
     expect(await screen.findByText(/Fluency and accent are not scored/)).toBeInTheDocument()
   })
 
+  it('marks spoken answers in the transcript, with the confidence when it is known', async () => {
+    open(aReport({ stt_used: true }), 'reviewer', {
+      'GET /interviews/interview-1': anInterviewDetail({
+        status: 'done',
+        turns: [
+          aTurn(),
+          aTurn({ id: 'turn-2', idx: 1, role: 'candidate', text: 'Typed', spoken: false }),
+          aTurn({ id: 'turn-3', idx: 2, role: 'candidate', text: 'Said', spoken: true }),
+          aTurn({
+            id: 'turn-4',
+            idx: 3,
+            role: 'candidate',
+            text: 'Mumbled',
+            spoken: true,
+            stt_confidence: 0.42,
+          }),
+        ],
+      }),
+    })
+    const answer = async (text: string) => (await screen.findByText(text)).parentElement
+    expect(await answer('Typed')).toHaveTextContent(/^AnswerTyped$/)
+    expect(await answer('Said')).toHaveTextContent(
+      'spoken and transcribed, then checked by the candidate',
+    )
+    expect(await answer('Said')).not.toHaveTextContent('confidence')
+    expect(await answer('Mumbled')).toHaveTextContent('(transcription confidence 42%)')
+  })
+
   it('explains a report that is not ready', async () => {
     open(aReport(), 'candidate', {
       'GET /interviews/interview-1/report': failure(404, 'The report is not ready'),

@@ -1327,6 +1327,10 @@
             "title": "Role",
             "type": "string"
           },
+          "spoken": {
+            "title": "Spoken",
+            "type": "boolean"
+          },
           "stt_confidence": {
             "anyOf": [
               {
@@ -1362,6 +1366,7 @@
           "topic",
           "difficulty",
           "citations",
+          "spoken",
           "stt_confidence"
         ],
         "title": "TurnOut",

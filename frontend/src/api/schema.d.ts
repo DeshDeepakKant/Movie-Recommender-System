@@ -900,6 +900,8 @@ export interface components {
              * @enum {string}
              */
             role: "interviewer" | "candidate";
+            /** Spoken */
+            spoken: boolean;
             /** Stt Confidence */
             stt_confidence: number | null;
             /** Text */

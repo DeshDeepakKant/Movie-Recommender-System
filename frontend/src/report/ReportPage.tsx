@@ -167,6 +167,12 @@ function ProvenanceRow({ name, value }: { name: string; value: string }) {
   )
 }
 
+/** The speech service may not say how sure it was; the answer was checked by the candidate anyway. */
+function spokenNote(confidence: number | null): string {
+  const said = 'spoken and transcribed, then checked by the candidate'
+  return confidence === null ? said : `${said} (transcription confidence ${formatPercent(confidence)})`
+}
+
 function Transcript({ interview }: { interview: InterviewDetail }) {
   return (
     <ol className="space-y-6">
@@ -185,9 +191,7 @@ function Transcript({ interview }: { interview: InterviewDetail }) {
           ) : (
             <div className="max-w-prose border-l-4 border-pen pl-4">
               <p className="text-sm text-pen">
-                Answer
-                {turn.stt_confidence !== null &&
-                  `, transcribed from speech with ${formatPercent(turn.stt_confidence)} confidence`}
+                Answer{turn.spoken && `, ${spokenNote(turn.stt_confidence)}`}
               </p>
               <p className="whitespace-pre-wrap">{turn.text}</p>
             </div>

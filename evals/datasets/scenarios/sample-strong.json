@@ -1,0 +1,22 @@
+{
+  "name": "sample-strong",
+  "synthetic": true,
+  "about": "Made up for the evals: a strong candidate who knows the sample repo well.",
+  "repo": "backend/tests/fixtures/sample_repo",
+  "commit": null,
+  "author_email": "asha@example.com",
+  "project": "Notes",
+  "claims": [
+    "Built an in-memory cache that evicts the oldest entry when it is full",
+    "Wrote a timing decorator that reports slow calls"
+  ],
+  "resume": "Asha, backend developer. Built Notes, a note-taking service in Python with a React client: an in-memory cache with eviction and expiry, JSON-lines storage, and timing of slow calls.",
+  "answers": [
+    "Cache keeps up to size values, each stored as a (time.monotonic(), value) tuple in a dict. get returns None when the key is missing or the entry is older than ttl, which _expired checks against monotonic time so clock changes do not matter. set evicts first while the dict is full, so it never grows past size.",
+    "_evict finds the oldest entry with min over the dict by insertion timestamp, which is O(n) per eviction. That was fine for size=10 in NoteStore, but for a large cache I would use an OrderedDict and popitem(last=False) to make eviction O(1), or a heap of timestamps.",
+    "NoteStore._load reads the whole notes.jsonl file and parses each non-empty line with json.loads; add appends the new note and rewrites the whole file. That is simple but it rewrites everything on every add, and two processes adding at once can lose a note because there is no lock.",
+    "The timed decorator wraps the function with functools.wraps so the name survives, measures with time.perf_counter, and calls report only when elapsed is over SLOW_SECONDS. It reports in a finally block, so slow calls are reported even when they raise. search is decorated with it through the measure alias.",
+    "If the file has a corrupt line, json.loads raises JSONDecodeError out of _load, so search and add both fail. I would skip and log bad lines, or write to a temporary file and rename it so a crash mid-write cannot corrupt the file in the first place.",
+    "On the client, request throws ApiError for non-2xx responses, and isRetryable treats 5xx and 429 as retryable. NoteList renders each note with label from format.js, which shortens the text to 80 characters and appends tags when there are any."
+  ]
+}

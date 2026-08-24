@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, QueueDep, SessionDep
+from app.api.deps import CurrentUser, QueueDep, SessionDep, limit_by_user
 from app.api.schemas import ProjectCreateIn, ProjectOut, ProjectUpdateIn, RepoLinkIn, RepoOut
 from app.db.models import Project, Repo, Role
 from app.services.projects import DuplicateRepoError, ProjectService, RepoBusyError
@@ -108,6 +108,7 @@ async def get_repo(repo_id: UUID, user: CurrentUser, session: SessionDep) -> Rep
     status_code=status.HTTP_202_ACCEPTED,
     response_model=RepoOut,
     tags=["repos"],
+    dependencies=[Depends(limit_by_user("analyses", 20, 3600))],
 )
 async def analyze_repo(
     repo_id: UUID, user: CurrentUser, session: SessionDep, service: ServiceDep

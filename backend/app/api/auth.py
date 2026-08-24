@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.api.deps import CurrentUser, SessionDep, SettingsDep
+from app.core.rate_limit import limit_by_ip
 from app.core.security import InvalidTokenError
 from app.db.models import Role, User
 from app.services.auth import AuthService, EmailTakenError, InvalidCredentialsError, TokenPair
@@ -53,7 +54,12 @@ def get_auth_service(session: SessionDep, settings: SettingsDep) -> AuthService:
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserOut)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    response_model=UserOut,
+    dependencies=[Depends(limit_by_ip("register", 10, 60))],
+)
 async def register(body: RegisterIn, service: AuthServiceDep) -> User:
     try:
         return await service.register(body.email, body.password)
@@ -61,7 +67,9 @@ async def register(body: RegisterIn, service: AuthServiceDep) -> User:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email is already registered") from exc
 
 
-@router.post("/login", response_model=TokensOut)
+@router.post(
+    "/login", response_model=TokensOut, dependencies=[Depends(limit_by_ip("login", 10, 60))]
+)
 async def login(body: LoginIn, service: AuthServiceDep) -> TokenPair:
     try:
         return await service.login(body.email, body.password)

@@ -16,6 +16,7 @@ from app.api.deps import (
     QueueDep,
     SessionDep,
     SettingsDep,
+    limit_by_user,
 )
 from app.api.schemas import (
     AnswerMessage,
@@ -82,7 +83,11 @@ async def get_readable_interview(
 ReadableInterview = Annotated[Interview, Depends(get_readable_interview)]
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_by_user("interviews", 10, 3600))],
+)
 async def create_interview(
     body: InterviewCreateIn, user: CurrentUser, session: SessionDep, settings: SettingsDep
 ) -> InterviewOut:

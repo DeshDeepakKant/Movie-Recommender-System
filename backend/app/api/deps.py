@@ -8,6 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.rate_limit import check_limit
 from app.core.security import InvalidTokenError, read_token
 from app.db.models import Role, User
 from app.db.session import get_session
@@ -68,6 +69,15 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def limit_by_user(name: str, limit: int, window_s: int) -> Callable[..., Awaitable[None]]:
+    """For requests that cost money or worker time."""
+
+    async def guard(request: Request, user: CurrentUser) -> None:
+        await check_limit(request.app.state.redis, name, str(user.id), limit, window_s)
+
+    return guard
 
 
 def require_role(*roles: Role) -> Callable[[User], Awaitable[User]]:

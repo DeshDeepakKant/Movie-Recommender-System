@@ -1,0 +1,22 @@
+{
+  "name": "sample-partial",
+  "synthetic": true,
+  "about": "Made up for the evals: a candidate who knows roughly what the code does, without detail.",
+  "repo": "backend/tests/fixtures/sample_repo",
+  "commit": null,
+  "author_email": "asha@example.com",
+  "project": "Notes",
+  "claims": [
+    "Built an in-memory cache that evicts the oldest entry when it is full",
+    "Wrote a timing decorator that reports slow calls"
+  ],
+  "resume": "Asha, developer. Built Notes, a note-taking app with a cache and a web client.",
+  "answers": [
+    "The cache stores values in a dictionary and removes old ones when it gets full. It also has a time limit so values expire after a while.",
+    "I think eviction removes the oldest item. It might be slow for big caches but it works for this app.",
+    "Notes are saved to a file as JSON. When you add a note it is written to the file.",
+    "There is a decorator that times functions and prints a message if they are slow.",
+    "If something goes wrong it would probably raise an error. I did not handle every case.",
+    "The web client fetches notes from the API and shows them in a list."
+  ]
+}

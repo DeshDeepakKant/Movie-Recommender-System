@@ -32,7 +32,7 @@ async def score_interview(runtime: Runtime, interview_id: UUID) -> None:
             )
         ).all()
         if any(turn.role == "candidate" for turn in turns):
-            result, problems = await _grade(session, runtime.llm, interview, turns)
+            result, problems = await grade(session, runtime.llm, interview, turns)
         else:
             result = RubricResult(
                 scores=[],
@@ -74,7 +74,7 @@ async def score_interview(runtime: Runtime, interview_id: UUID) -> None:
         await session.commit()
 
 
-async def _grade(
+async def grade(
     session: AsyncSession, llm: LLMProvider, interview: Interview, turns: Sequence[Turn]
 ) -> tuple[RubricResult, dict[str, list[str]]]:
     """Returns the result and, per dimension, what is wrong with its evidence."""
@@ -92,7 +92,7 @@ async def _grade(
             temperature=0,
             context=CallContext(interview_id=interview.id),
         )
-        problems = await _evidence_problems(session, repo_ids, turns, reply.data.scores)
+        problems = await evidence_problems(session, repo_ids, turns, reply.data.scores)
         if not problems or attempt == 1:
             break
         listed = "\n".join(f"- {name}: {'; '.join(what)}" for name, what in problems.items())
@@ -103,7 +103,7 @@ async def _grade(
     return reply.data, problems
 
 
-async def _evidence_problems(
+async def evidence_problems(
     session: AsyncSession,
     repo_ids: Sequence[UUID],
     turns: Sequence[Turn],

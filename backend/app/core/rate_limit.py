@@ -1,8 +1,9 @@
 """Fixed-window request limits, counted in Redis so that they hold across processes."""
 
 import logging
+from collections.abc import Awaitable, Callable
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
@@ -27,3 +28,11 @@ async def check_limit(redis: Redis, name: str, who: str, limit: int, window_s: i
             "Too many requests. Please wait a moment and try again.",
             {"Retry-After": str(max(retry_after, 1))},
         )
+
+
+def limit_by_ip(name: str, limit: int, window_s: int) -> Callable[[Request], Awaitable[None]]:
+    async def guard(request: Request) -> None:
+        who = request.client.host if request.client else "unknown"
+        await check_limit(request.app.state.redis, name, who, limit, window_s)
+
+    return guard

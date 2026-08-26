@@ -29,7 +29,7 @@ test-live: ## Call the real APIs with the keys in .env (costs a little)
 lint: lint-api lint-web ## Check lint, formatting and types
 
 lint-api:
-	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app
+	cd backend && uv run ruff check . ../evals && uv run ruff format --check . ../evals && uv run mypy app ../evals
 
 lint-web:
 	cd frontend && npm run lint
@@ -39,4 +39,4 @@ api-types: ## Regenerate the frontend's types after an API change
 	cd frontend && npm run api:types
 
 format: ## Fix lint and formatting
-	cd backend && uv run ruff check --fix . && uv run ruff format .
+	cd backend && uv run ruff check --fix . ../evals && uv run ruff format . ../evals

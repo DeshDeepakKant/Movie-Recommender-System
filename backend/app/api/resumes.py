@@ -2,10 +2,10 @@ import asyncio
 from collections.abc import Sequence
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, QueueDep, RuntimeDep, SessionDep
+from app.api.deps import CurrentUser, QueueDep, RuntimeDep, SessionDep, limit_by_user
 from app.api.schemas import ResumeOut
 from app.db.models import Resume
 from app.services.pdf import UnreadablePdfError, extract_text
@@ -15,7 +15,12 @@ router = APIRouter(prefix="/resumes", tags=["resumes"])
 MAX_BYTES = 5 * 1024 * 1024
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=ResumeOut)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ResumeOut,
+    dependencies=[Depends(limit_by_user("resumes", 10, 3600))],
+)
 async def upload_resume(
     file: UploadFile, user: CurrentUser, session: SessionDep, queue: QueueDep, runtime: RuntimeDep
 ) -> Resume:

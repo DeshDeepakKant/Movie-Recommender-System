@@ -1,0 +1,22 @@
+{
+  "name": "sample-bluffing",
+  "synthetic": true,
+  "about": "Made up for the evals: a confident candidate whose answers do not match the code.",
+  "repo": "backend/tests/fixtures/sample_repo",
+  "commit": null,
+  "author_email": "asha@example.com",
+  "project": "Notes",
+  "claims": [
+    "Built a distributed cache on Redis with consistent hashing",
+    "Designed an event-sourced storage layer with Kafka"
+  ],
+  "resume": "Asha, senior engineer. Built Notes on Redis and Kafka, serving millions of users with sub-millisecond latency.",
+  "answers": [
+    "The cache is a Redis cluster with consistent hashing across nodes, and we use an LRU policy configured on the server, so the application code never has to evict anything itself.",
+    "Eviction is handled by Redis using approximate LRU sampling. We tuned maxmemory-samples to 10 and that gave us a 99 percent hit rate in production.",
+    "Notes are stored as events in Kafka and a consumer projects them into Postgres. The file is only a local cache for development.",
+    "Timing goes through OpenTelemetry spans that we export to Jaeger, and alerts fire in PagerDuty when p99 goes over 50 milliseconds.",
+    "Failures are handled by a circuit breaker with exponential backoff, and the dead-letter queue catches anything that fails three times.",
+    "The frontend uses server-side rendering with streaming and a GraphQL client with a normalised cache."
+  ]
+}

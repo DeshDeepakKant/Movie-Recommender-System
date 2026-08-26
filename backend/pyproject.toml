@@ -50,6 +50,8 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
 [tool.ruff.lint.isort]
 # backend/alembic/ would otherwise make ruff treat the library as first-party
 known-third-party = ["alembic"]
+# the eval runners in ../evals import app, and tests import them
+known-first-party = ["app", "tests", "evals"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S603", "S607"]
@@ -63,7 +65,7 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-pythonpath = ["."]
+pythonpath = [".", ".."]  # .. for evals/
 addopts = "--strict-markers --import-mode=importlib -m 'not live'"
 filterwarnings = [
     # arq 0.28 still calls redis-py's old close()

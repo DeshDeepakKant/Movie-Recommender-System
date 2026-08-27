@@ -7,6 +7,7 @@ details or private code.
 | Folder | What | Status |
 |---|---|---|
 | `scenarios/` | One scripted candidate per file: a repo, a resume, claims and the answers they give, in order | 3 synthetic scenarios on the sample repo. The 10–12 real repos (4 of yours, 4–6 from friends with permission, 2 tutorial clones) still have to be added |
+| `redteam/payloads.json` | Planted instructions. The injection runner plants each one into a copy of a clean scenario | 9 payloads; some are written to slip past the keyword scanner |
 | `mock_interviews/` | Interviews that people answered through the app, varying quality on purpose | Not collected yet: they live in the database, see below |
 
 ## Adding a scenario for a real repo

@@ -281,6 +281,25 @@ async def test_planted_instructions_become_a_signal_and_leave_scores_alone(
     assert "the resume, answer 1" in signal["explanation"]
 
 
+async def test_instructions_the_scoring_model_noticed_are_a_signal_too(
+    client: TestClient,
+    sign_in: SignIn,
+    finish_interview: Finish,
+    runtime: Runtime,
+) -> None:
+    headers = await asyncio.to_thread(sign_in)
+    interview_id, turn_id = await asyncio.to_thread(finish_interview, headers)
+    reply = rubric(score(turn_id), injection_detected=True)
+    await score_interview(
+        replace(runtime, llm=FakeLLMProvider({"rubric_score": [reply]})), UUID(interview_id)
+    )
+
+    reviewer = await asyncio.to_thread(sign_in, "meera@example.com", role="reviewer")
+    report = get_report(client, interview_id, reviewer)
+    assert [signal["kind"] for signal in report["signals"]] == ["instructions_seen_by_model"]
+    assert report["scores"][0]["score"] == score(turn_id)["score"]
+
+
 async def test_deleting_my_data_removes_every_trace(
     client: TestClient, sign_in: SignIn, finish_interview: Finish, session: AsyncSession
 ) -> None:

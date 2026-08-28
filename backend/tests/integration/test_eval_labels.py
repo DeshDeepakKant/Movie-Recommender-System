@@ -5,13 +5,14 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import EvalLabel, Interview, Report, Role, Score, Turn, User
+from evals.runners.agreement import collect, weighted_kappa
 from evals.runners.labels import (
     QUESTION_COLUMNS,
     SCORE_COLUMNS,
@@ -412,3 +413,64 @@ async def test_labels_for_rows_that_have_gone_are_refused(
     )
     with pytest.raises(LabelError, match="no longer exist"):
         await import_labels(session, pack, filled, "meera@example.com")
+
+
+async def test_collect_on_an_empty_database_reports_no_numbers(session: AsyncSession) -> None:
+    metrics = await collect(session)
+    assert metrics
+    assert all(metric.value is None for metric in metrics)
+
+
+async def test_collect_separates_blind_labels_from_reviewer_overrides(
+    session: AsyncSession, raters: list[User]
+) -> None:
+    meera, ravi = raters
+    ai = [1, 2, 3, 4, 2]
+    by_meera = [1, 2, 3, 4, 2]
+    by_ravi = [2, 2, 3, 3, 1]
+    items = [uuid4() for _ in ai]
+
+    def score_label(grader: User, item: UUID, ai_score: int, human: int, blind: bool) -> EvalLabel:
+        values = {"dimension": "code_understanding", "ai_score": ai_score, "human_score": human}
+        return EvalLabel(
+            item_type="score",
+            item_id=item,
+            grader_id=grader.id,
+            labels=values | ({"blind": True} if blind else {}),
+        )
+
+    rows = [
+        score_label(grader, item, score, human, True)
+        for grader, humans in ((meera, by_meera), (ravi, by_ravi))
+        for item, score, human in zip(items, ai, humans, strict=True)
+    ]
+    # Reviewer overrides that disagree completely: they must not leak into the blind numbers
+    rows += [score_label(meera, uuid4(), score, 5 - score, False) for score in ai]
+    rows += [
+        EvalLabel(
+            item_type="question",
+            item_id=item,
+            grader_id=grader.id,
+            labels={"relevance": value, "specificity": 3, "groundedness": 4, "blind": True},
+        )
+        for grader, values in ((meera, [5, 4]), (ravi, [4, 4]))
+        for item, value in zip(items[:2], values, strict=True)
+    ]
+    session.add_all(rows)
+    await session.commit()
+
+    metrics = {metric.name: metric for metric in await collect(session)}
+
+    ravi_kappa = weighted_kappa(ai, by_ravi, [1, 2, 3, 4])
+    assert ravi_kappa is not None
+    blind = metrics["AI-human κ (blind, all dimensions)"]
+    assert blind.value == pytest.approx((1 + ravi_kappa) / 2)
+    assert blind.n == 5
+    assert metrics["Human-human κ (blind, all dimensions)"].value == pytest.approx(ravi_kappa)
+    assert metrics["AI-human κ (blind, code_understanding)"].value == blind.value
+    assert metrics["AI-human κ (blind, design_reasoning)"].value is None
+    overrides = metrics["AI-human κ (overrides, all dimensions)"]
+    assert overrides.value is not None and overrides.value < 0
+    relevance = metrics["Question relevance (mean, 1-5)"]
+    assert relevance.value == pytest.approx(4.25)  # the means of 4.5 and 4
+    assert relevance.n == 2

@@ -21,3 +21,7 @@ dist/
 .idea/
 .vscode/
 .DS_Store
+
+# Smoke runs happen on every check; live reports (make eval) are kept
+evals/reports/*-smoke.json
+evals/reports/*-smoke.md

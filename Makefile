@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install up down migrate test test-web test-live lint lint-api lint-web format api-types
+.PHONY: help install up down migrate test test-web test-live lint lint-api lint-web format api-types eval-smoke eval
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "%-10s %s\n", $$1, $$2}'
@@ -33,6 +33,12 @@ lint-api:
 
 lint-web:
 	cd frontend && npm run lint
+
+eval-smoke: ## Offline evals with canned model replies; fails below target (CI runs it)
+	cd backend && PYTHONPATH=.. uv run python -m evals.run smoke
+
+eval: ## Live evals with the Gemini key in .env (costs money); see evals/README.md
+	cd backend && PYTHONPATH=.. uv run python -m evals.run full
 
 api-types: ## Regenerate the frontend's types after an API change
 	cd backend && uv run python -m app.openapi > ../frontend/openapi.json

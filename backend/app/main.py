@@ -14,6 +14,7 @@ from app.services.interview.checkpoints import LazyCheckpointer
 from app.services.interview.engine import InterviewEngine
 from app.services.jobs import ArqJobQueue
 from app.voice.factory import build_speech
+from app.web import SinglePageApp
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -51,4 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for module in (auth, config, resumes, projects, interviews, reports, voice, me):
         api.include_router(module.router)
     app.include_router(api)
+    if settings.web_dist is not None:
+        # Last, so it only answers paths that no API route matched
+        app.mount("/", SinglePageApp(directory=settings.web_dist, html=True), name="web")
     return app

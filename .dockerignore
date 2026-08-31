@@ -1,0 +1,12 @@
+# For deploy/Dockerfile, which builds from the repo root. Never send secrets or local state.
+**
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/alembic/
+!backend/app/
+!frontend/
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*

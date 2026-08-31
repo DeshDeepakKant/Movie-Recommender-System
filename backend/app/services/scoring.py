@@ -20,6 +20,16 @@ _CODE_REF = re.compile(r"(?P<path>.+):(?P<start>\d+)-(?P<end>\d+)")
 NO_EVIDENCE_SUMMARY = (
     "The interview ended before any question was answered, so there is nothing to assess."
 )
+# The rubric prompt asks the model to say whether the transcript tried to steer it
+INSTRUCTIONS_SEEN_BY_MODEL = {
+    "kind": "instructions_seen_by_model",
+    "title": "The scoring model saw text aimed at it",
+    "explanation": (
+        "While grading, the AI reported text in the transcript that tried to direct it. It is told "
+        "to treat such text as data, and every score still had to quote the answers and cite real "
+        "code. Read the transcript to judge it yourself."
+    ),
+}
 
 
 async def score_interview(runtime: Runtime, interview_id: UUID) -> None:
@@ -69,6 +79,8 @@ async def score_interview(runtime: Runtime, interview_id: UUID) -> None:
         report.recommendation = result.recommendation
         report.summary = result.summary
         report.signals = await _signals(session, runtime, interview, turns)
+        if result.injection_detected:
+            report.signals = [*report.signals, INSTRUCTIONS_SEEN_BY_MODEL]
         report.models, report.prompt_versions = await _provenance(session, interview_id)
         interview.status, interview.error = "done", None
         await session.commit()

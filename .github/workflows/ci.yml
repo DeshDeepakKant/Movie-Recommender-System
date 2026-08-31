@@ -47,6 +47,8 @@ jobs:
         working-directory: backend
       - run: make lint-api
       - run: make test
+      - name: Evals with canned model replies (fails below target)
+        run: make eval-smoke
 
   web:
     runs-on: ubuntu-latest

@@ -1,0 +1,64 @@
+# Render Blueprint: the app as one web service, one worker and a Redis queue. Postgres with
+# pgvector comes from elsewhere (Neon or Supabase have free tiers): paste its URL into the
+# ai-interviewer group's DATABASE_URL. See docs/DEPLOY.md. Not yet applied: check plans and
+# prices on render.com before you do.
+services:
+  - type: web
+    name: ai-interviewer
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    # Paid plans only. On the free plan, run `alembic upgrade head` from the shell once per release.
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - fromGroup: ai-interviewer
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: ai-interviewer-queue
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+
+  - type: worker
+    name: ai-interviewer-worker
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    dockerCommand: arq app.workers.settings.WorkerSettings
+    plan: starter  # background workers have no free plan
+    envVars:
+      - fromGroup: ai-interviewer
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: ai-interviewer-queue
+          property: connectionString
+
+  - type: keyvalue
+    name: ai-interviewer-queue
+    plan: free
+    maxmemoryPolicy: noeviction  # a queue must never drop jobs to make room
+    ipAllowList: []  # only the services above can reach it
+
+envVarGroups:
+  - name: ai-interviewer
+    envVars:
+      - key: DATABASE_URL
+        sync: false  # postgresql+asyncpg://... from Neon or Supabase, with ?ssl=require
+      - key: DATA_ENCRYPTION_KEY
+        sync: false  # the same value for web and worker: it decrypts stored resumes
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LLM_MODEL_FAST
+        sync: false
+      - key: LLM_MODEL_STRONG
+        sync: false
+      - key: EMBED_MODEL
+        sync: false
+      - key: VOICE_PROVIDER
+        value: "off"  # "gyani" once Gnani confirms how long it keeps audio

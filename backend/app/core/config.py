@@ -66,3 +66,6 @@ class Settings(BaseSettings):
     voice_provider: Literal["gyani", "fake", "off"] = "off"
     voice_provider_api_key: SecretStr = SecretStr("")
     voice_name: str = "Kaveri"
+
+    # The built web client, served at / when set (deploy/Dockerfile sets it). Unset in development.
+    web_dist: Path | None = None
